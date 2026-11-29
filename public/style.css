@@ -16,7 +16,8 @@ textarea { resize: vertical; }
 .top { height: 48px; display: flex; align-items: center; gap: 24px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top a { color: var(--ink); text-decoration: none; }
 .top nav { display: flex; gap: 16px; }
-.logo { font-weight: 700; }
+.logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.logo img { flex: none; }
 #status { margin-left: auto; color: var(--muted); text-align: right; }
 #status.error { color: #b42318; font-weight: 600; }
 

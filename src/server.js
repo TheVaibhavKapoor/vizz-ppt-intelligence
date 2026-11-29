@@ -13,7 +13,14 @@ import { httpError } from './store.js';
 import { localStatus } from './local.js';
 
 const PUBLIC = new URL('../public/', import.meta.url);
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/render.js': ['render.js', 'text/javascript'], '/icons.js': ['icons.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const STATIC = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/render.js': ['render.js', 'text/javascript; charset=utf-8'],
+  '/icons.js': ['icons.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/favicon.png': ['../assets/favicon.png', 'image/png'],
+};
 const MAX_BODY = 25 * 1024 * 1024;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
@@ -121,7 +128,7 @@ export function createServer({ store, generate = generateSpec }) {
       }
       const file = Object.hasOwn(STATIC, path) && req.method === 'GET' ? STATIC[path] : null;
       if (!file) throw httpError(404, 'Not found');
-      return send(200, `${file[1]}; charset=utf-8`, await readFile(fileURLToPath(new URL(file[0], PUBLIC))));
+      return send(200, file[1], await readFile(fileURLToPath(new URL(file[0], PUBLIC))));
     } catch (e) {
       const status = e.status ?? (/^(Slide \d+:|A deck |Template |Color |Add some)/.test(e.message) ? 400 : 500);
       if (status === 500) console.error(e);

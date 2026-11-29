@@ -1,6 +1,13 @@
-# Vizz PPT Intelligence
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-wordmark-dark.png">
+    <img alt="Vizz PPT Intelligence" src="assets/logo-wordmark.png" width="640">
+  </picture>
+</h1>
 
 Raw content in, board-ready PowerPoint out. A free, open-source tool that runs on your computer and turns notes, reports and spreadsheet tables into editable slides full of charts, infographics and icons.
+
+![Notes and a spreadsheet become slides with a bar chart, a donut chart, and a timeline](assets/hero-banner.png)
 
 ![Sample deck made from plain text, with made-up numbers](docs/screenshots/sample-board-deck.png)
 
