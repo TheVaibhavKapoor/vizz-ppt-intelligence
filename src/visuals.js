@@ -216,7 +216,7 @@ export const visuals = {
     ];
   },
 
-  dashboard(s, { c, m, font, x, y, w, h }) {
+  dashboard(s, { c, m, font, series, x, y, w, h }) {
     const side = 4.3;
     const rh = (h - 0.15 * (s.metrics.length - 1)) / s.metrics.length;
     return [
@@ -235,7 +235,7 @@ export const visuals = {
       m.rect(x + side + 0.25, y, w - side - 0.25, h, c.surface, 'roundRect'),
       {
         type: 'chart', x: x + side + 0.35, y: y + 0.08, w: w - side - 0.45, h: h - 0.16, chartType: s.chartType, categories: s.categories,
-        series: s.series, colors: chartColors(c), font, color: c.text, ...(s.unit ? { unit: s.unit } : {}),
+        series: s.series, colors: series ?? chartColors(c), font, color: c.text, ...(s.unit ? { unit: s.unit } : {}),
       },
     ];
   },

@@ -11,6 +11,9 @@ import { generateSpec, findCommand } from './ai.js';
 import { fileName } from './mcp.js';
 import { httpError } from './store.js';
 import { localStatus } from './local.js';
+import { PALETTES, DECK_STYLES, applyStyle } from './styles.js';
+import { chooseTemplate, buildDeck } from './choose.js';
+import { connect, connectStatus } from './connect.js';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const STATIC = {
@@ -49,7 +52,7 @@ async function readBody(req) {
 
 export function createServer({ store, generate = generateSpec }) {
   let busy = false;
-  const fromSpec = async (spec, templateId) => store.createDeck(compileDeck(validateSpec(spec), await store.getTemplate(templateId || 'strategy-navy')));
+  const fromSpec = async (spec, choice) => store.createDeck(await buildDeck(store, spec, choice));
 
   async function api(method, path, req) {
     const body = method === 'POST' || method === 'PUT' ? await readBody(req) : {};
@@ -60,14 +63,25 @@ export function createServer({ store, generate = generateSpec }) {
       if (method === 'DELETE' && id) { await store.deleteTemplate(id); return {}; }
     }
     if (resource === 'preview' && method === 'POST') {
-      const template = body.template ? validateTemplate(body.template) : await store.getTemplate(body.templateId);
-      return compileDeck(validateSpec(SAMPLE), template);
+      const template = body.template ? validateTemplate(body.template) : await chooseTemplate(store, body);
+      const sample = validateSpec(SAMPLE);
+      return compileDeck(body.deckStyle ? validateSpec(applyStyle(sample, body.deckStyle)) : sample, template);
+    }
+    if (resource === 'styles' && method === 'GET') {
+      return {
+        palettes: PALETTES.map(({ id, name, colors }) => ({ id, name, primary: colors.primary, accent: colors.accent })),
+        styles: DECK_STYLES.map(({ id, group, name, description }) => ({ id, group, name, description })),
+      };
+    }
+    if (resource === 'connect') {
+      if (method === 'GET') return connectStatus();
+      if (method === 'POST') return connect(String(body.tool ?? ''));
     }
     if (resource === 'decks') {
       if (!id && method === 'GET') return store.listDecks();
       if (!id && method === 'POST') {
         const spec = body.spec ?? outlineFromText(String(body.text ?? ''), { filename: String(body.filename ?? ''), title: String(body.title ?? '') });
-        return fromSpec(spec, body.templateId);
+        return fromSpec(spec, body);
       }
       if (id && !extra && method === 'GET') return store.getDeck(id);
       if (id && !extra && method === 'PUT') return store.saveDeck(id, body);
@@ -88,12 +102,12 @@ export function createServer({ store, generate = generateSpec }) {
       };
     }
     if (resource === 'generate' && method === 'POST') {
-      await store.getTemplate(body.templateId || 'strategy-navy');
+      await chooseTemplate(store, body);
       if (busy) throw httpError(429, 'A deck is already being generated. Wait for it to finish.');
       busy = true;
       try {
         const { report, ...spec } = await generate(body);
-        const deck = await fromSpec(spec, body.templateId);
+        const deck = await fromSpec(spec, body);
         return report ? { ...deck, report } : deck;
       } finally {
         busy = false;

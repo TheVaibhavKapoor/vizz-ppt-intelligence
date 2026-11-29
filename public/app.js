@@ -34,18 +34,33 @@ const option = (value, label) => h('option', { value }, label);
 /* ---------- New deck ---------- */
 
 async function home() {
-  const [templates, decks, ai] = await Promise.all([api('GET', 'templates'), api('GET', 'decks'), api('GET', 'ai')]);
-  let templateId = templates[0].id;
+  const [templates, decks, ai, options_] = await Promise.all([api('GET', 'templates'), api('GET', 'decks'), api('GET', 'ai'), api('GET', 'styles')]);
 
-  const gallery = h('div', { className: 'gallery' });
-  for (const t of templates) {
-    const preview = await api('POST', 'preview', { templateId: t.id });
-    const card = h('button', { type: 'button', className: 'card', 'aria-pressed': String(t.id === templateId), title: t.description, onclick: () => {
-      templateId = t.id;
-      for (const c of gallery.children) c.setAttribute('aria-pressed', String(c === card));
-    } }, renderSlide(preview.slides[1], 220), h('span', {}, t.name));
-    gallery.append(card);
-  }
+  let color = options_.palettes[0].id;
+  const preview = h('div', { className: 'gallery' });
+  const note = h('small', {});
+  const groups = [...new Set(options_.styles.map((s) => s.group))];
+  const deckStyle = h('select', { onchange: () => look() }, groups.map((g) => h('optgroup', { label: g }, options_.styles.filter((s) => s.group === g).map((s) => option(s.id, s.name)))));
+  const brands = templates.filter((t) => t.id.startsWith('custom-'));
+  const brandSelect = h('select', { onchange: () => look() }, option('', 'No brand template'), brands.map((t) => option(t.id, t.name)));
+  const own = ['#0B2A5B', '#1F7AE0'].map((value, i) => h('input', { type: 'color', value: value.toLowerCase(), 'aria-label': i ? 'Accent color' : 'Main color', onchange: () => { color = 'own'; look(); } }));
+  const swatches = h('div', { className: 'palette' }, options_.palettes.map((p) => h('button', {
+    type: 'button', className: 'swatch', title: p.name, 'data-id': p.id, onclick: () => { color = p.id; brandSelect.value = ''; look(); },
+  }, h('span', { style: { background: p.primary } }), h('span', { style: { background: p.accent } }), p.name)));
+  /** The current color, style and brand, as the server expects them. */
+  const choice = () => ({
+    deckStyle: deckStyle.value,
+    brandId: brandSelect.value || undefined,
+    color: brandSelect.value ? undefined : color === 'own' ? { primary: own[0].value, accent: own[1].value } : color,
+  });
+  let latest = 0;
+  const look = guard(async () => {
+    for (const b of swatches.children) b.setAttribute('aria-pressed', String(!brandSelect.value && b.dataset.id === color));
+    note.textContent = options_.styles.find((s) => s.id === deckStyle.value).description;
+    const mine = ++latest;
+    const deck = await api('POST', 'preview', choice());
+    if (mine === latest) preview.replaceChildren(...deck.slides.slice(0, 3).map((slide) => renderSlide(slide, 230)));
+  });
 
   const brief = h('textarea', { rows: 3, placeholder: 'e.g. A 10-slide case for opening a second warehouse, for the leadership team' });
   const content = h('textarea', { rows: 8, placeholder: 'Paste notes or a report. "# Title", "## Slide heading", "- bullet" and | tables | work best.' });
@@ -127,12 +142,12 @@ async function home() {
     try {
       let deck;
       if (method.value === 'draft') {
-        deck = await api('POST', 'decks', { text: content.value.trim() ? content.value : brief.value, filename, templateId });
+        deck = await api('POST', 'decks', { text: content.value.trim() ? content.value : brief.value, filename, ...choice() });
       } else if (method.value === 'agents') {
         say('The agent team is working through your slides. This can take several minutes…');
         const chosen = engine.value;
         deck = await api('POST', 'generate', {
-          connection: 'agents', engine: chosen, templateId, brief: brief.value, content: content.value, acknowledged: acknowledged.checked,
+          connection: 'agents', engine: chosen, ...choice(), brief: brief.value, content: content.value, acknowledged: acknowledged.checked,
           apiKey: apiKey.value, model: chosen === 'local' ? localModel.value : model.value.trim(),
           baseUrl: chosen === 'openai' ? baseUrl.value.trim() : undefined,
           images: imageModel.value.trim() ? { model: imageModel.value.trim(), apiKey: imageKey.value, baseUrl: imageUrl.value.trim() } : undefined,
@@ -141,12 +156,12 @@ async function home() {
         if (rejected.length) alert(`The deck is ready. ${rejected.length} agent suggestions were not used:\n\n${rejected.slice(0, 8).map((r) => `Slide ${r.slide}, ${r.agent}: ${r.note}`).join('\n')}`);
       } else if (method.value === 'local') {
         say('The local model is designing the deck. This can take several minutes…');
-        deck = await api('POST', 'generate', { connection: 'local', model: localModel.value, templateId, brief: brief.value, content: content.value });
+        deck = await api('POST', 'generate', { connection: 'local', model: localModel.value, ...choice(), brief: brief.value, content: content.value });
       } else {
         say('Your AI is writing the deck. This can take several minutes…');
         const cli = method.value === 'cli';
         deck = await api('POST', 'generate', {
-          connection: method.value, provider: cli ? cliTool.value : apiProvider.value, templateId,
+          connection: method.value, provider: cli ? cliTool.value : apiProvider.value, ...choice(),
           brief: brief.value, content: content.value, slideCount: Number(count.value), research: research.checked,
           acknowledged: acknowledged.checked, apiKey: cli ? undefined : apiKey.value, model: model.value.trim(),
           baseUrl: apiProvider.value === 'openai' ? baseUrl.value.trim() : undefined,
@@ -158,10 +173,14 @@ async function home() {
       submit.disabled = false;
     }
   }) },
-  h('h2', {}, '1. Pick a template'), gallery,
-  h('h2', {}, '2. Add your content'),
+  h('h2', {}, '1. Choose the style of presentation'), field('Style', deckStyle), note,
+  h('h2', {}, '2. Choose colors'), swatches,
+  h('div', { className: 'row' }, h('span', {}, 'Your own colors:'), own),
+  brands.length ? field('Or use your brand template', brandSelect) : null,
+  preview,
+  h('h2', {}, '3. Add your content'),
   field('What is this deck for?', brief), field('Your content', content), field('Or attach a file', file, '.txt, .md, .csv, .json or .docx, up to 5 MB'),
-  h('h2', {}, '3. Choose how to build it'), field('Method', method), options, submit);
+  h('h2', {}, '4. Choose how to build it'), field('Method', method), options, submit);
 
   const recent = h('aside', {}, h('h2', {}, 'Recent decks'),
     decks.length ? h('ul', { className: 'decks' }, decks.map((d) => h('li', {},
@@ -176,6 +195,36 @@ async function home() {
 
   view.replaceChildren(h('div', { className: 'home' }, form, recent));
   paint();
+  await look();
+}
+
+/* ---------- Connect your AI ---------- */
+
+async function connectScreen() {
+  view.replaceChildren(h('div', { className: 'connect' }, h('p', {}, 'Checking your AI tools…')));
+  const state = await api('GET', 'connect');
+  const card = (tool, title, signIn) => {
+    const { installed, connected } = state[tool];
+    const button = h('button', { type: 'button', className: 'primary', disabled: !installed || connected, onclick: guard(async () => {
+      button.disabled = true;
+      await api('POST', 'connect', { tool });
+      await connectScreen();
+      say(`${title} is connected`);
+    }) }, connected ? 'Connected' : 'Connect');
+    return h('section', { className: 'tool' }, h('h2', {}, title),
+      h('p', {}, !installed ? 'Not installed on this computer.' : connected ? 'Connected. Ask it: "Design a board deck in Vizz from this content."' : 'Installed. Click Connect to let it build decks here.'),
+      h('ol', {}, h('li', {}, 'Click Connect. This adds Vizz to the tool\'s MCP settings.'), h('li', {}, signIn), h('li', {}, 'Ask it for a deck. It appears under Recent decks.')),
+      button);
+  };
+  view.replaceChildren(h('div', { className: 'connect' },
+    h('h1', {}, 'Use your own AI plan'),
+    h('p', {}, 'You sign in inside the official tool, so your subscription is used there. Vizz never asks for, sees or stores your sign-in.'),
+    card('claude', 'Claude Code (Claude subscription)', 'In a terminal run "claude", then type /login and sign in with your Claude account.'),
+    card('codex', 'Codex (ChatGPT plan)', 'In a terminal run "codex login" and sign in with your ChatGPT account.'),
+    h('section', { className: 'tool' }, h('h2', {}, 'API key or local model'),
+      h('p', {}, 'On the New deck screen choose "API key or local model", or "AI agent team".'),
+      h('a', { href: '#home' }, 'Go to New deck')),
+    h('p', { className: 'hint' }, 'Why is there no "Sign in with Claude" button here? Anthropic does not permit other apps to offer Claude.ai sign-in or to send requests through a Claude plan.')));
 }
 
 /* ---------- Brand templates ---------- */
@@ -583,6 +632,7 @@ const route = guard(async () => {
   document.body.dataset.screen = screen || 'home';
   if (screen === 'deck' && id) await editor(id);
   else if (screen === 'brand') await brand();
+  else if (screen === 'connect') await connectScreen();
   else await home();
 });
 

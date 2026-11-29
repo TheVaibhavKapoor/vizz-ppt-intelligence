@@ -34,6 +34,12 @@ npm start
 
 Open http://localhost:4321. Only this computer can reach it. Decks are stored in `data/`. Try pasting `examples/board-report.txt`.
 
+## Colors and styles
+
+Pick a presentation style (five strategy styles, plus board review, marketing, sales pitch and project update) and a color set or your own colors. See [docs/STYLES.md](docs/STYLES.md).
+
+The **Connect your AI** screen adds Vizz to Claude Code or Codex in one click. You sign in inside those tools; Vizz never handles your sign-in.
+
 ## The agent team
 
 | Agent | Job |

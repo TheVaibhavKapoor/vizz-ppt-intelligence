@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { validateDeck } from './schema.js';
 import { TEMPLATES, validateTemplate } from './templates.js';
+import { templateFromId } from './styles.js';
 
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -62,7 +63,7 @@ export function createStore(root) {
       return [...TEMPLATES, ...(await readAll(templates))];
     },
     async getTemplate(id) {
-      const found = (await store.listTemplates()).find((t) => t.id === id);
+      const found = (await store.listTemplates()).find((t) => t.id === id) ?? templateFromId(id);
       if (!found) throw httpError(404, 'Template not found');
       return found;
     },

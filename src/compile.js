@@ -47,12 +47,18 @@ function makers(tpl) {
 function header(tpl, s, m, index) {
   const c = tpl.colors;
   const band = tpl.style === 'band';
-  const title = (color) => m.text(M, 0.4, W - 1.05, 1.0, s.title, { max: 30, min: 22, heading: true, bold: true, color, valign: 'middle' });
-  const mark = m.disc(pickIcon(s.title, index), PAGE.w - M - 0.8, 0.45, 0.8, band ? WHITE : c.primary, band ? c.primary : WHITE);
-  if (band) return [m.rect(0, 0, PAGE.w, 1.5, c.primary), title(WHITE), ...mark];
-  if (tpl.style === 'bar') return [m.rect(0, 0.4, 0.18, 1.0, c.accent), title(c.primary), ...mark];
-  if (tpl.style === 'rule') return [title(c.primary), m.rect(M, 1.48, W, 0.03, c.primary), m.rect(M, 1.48, 1.8, 0.07, c.accent), ...mark];
-  return [title(c.text), m.rect(M + 0.1, 1.45, 0.9, 0.08, c.accent), ...mark];
+  const icons = tpl.look?.icons !== false;
+  const width = icons ? W - 1.05 : W;
+  // A kicker names the topic above a headline that states the conclusion.
+  const title = (color) => [
+    ...(s.kicker ? [m.text(M, 0.12, width, 0.36, s.kicker.toUpperCase(), { max: 14, bold: true, color: band ? WHITE : c.accent })] : []),
+    m.text(M, s.kicker ? 0.48 : 0.4, width, s.kicker ? 0.95 : 1.0, s.title, { max: s.kicker ? 26 : 30, min: 20, heading: true, bold: true, color, valign: 'middle' }),
+  ];
+  const mark = icons ? m.disc(pickIcon(s.title, index), PAGE.w - M - 0.8, 0.45, 0.8, band ? WHITE : c.primary, band ? c.primary : WHITE) : [];
+  if (band) return [m.rect(0, 0, PAGE.w, 1.5, c.primary), ...title(WHITE), ...mark];
+  if (tpl.style === 'bar') return [m.rect(0, 0.4, 0.18, 1.0, c.accent), ...title(c.primary), ...mark];
+  if (tpl.style === 'rule') return [...title(c.primary), m.rect(M, 1.48, W, 0.03, c.primary), m.rect(M, 1.48, 1.8, 0.07, c.accent), ...mark];
+  return [...title(c.text), m.rect(M + 0.1, 1.45, 0.9, 0.08, c.accent), ...mark];
 }
 
 function cover(tpl, s, m, index) {
@@ -62,6 +68,28 @@ function cover(tpl, s, m, index) {
   const background = dark ? c.primary : c.surface;
   const tint = (amount) => (dark ? mix(c.primary, amount) : mix(c.primary, 1 - amount));
   const name = s.type === 'closing' ? 'flag' : s.type === 'title' ? 'bars' : pickIcon(`${s.title} ${s.subtitle}`, index);
+  const divider = s.type === 'section' ? tpl.look?.divider : null;
+  if (divider === 'numbered') {
+    return {
+      background: c.primary,
+      elements: [
+        m.rect(0, 4.1, PAGE.w, 3.4, c.accent),
+        ...(s.number ? [m.text(M, 1.3, 6, 2.5, String(s.number).padStart(2, '0'), { max: 130, min: 80, heading: true, bold: true, color: WHITE, valign: 'bottom' })] : []),
+        m.text(M, 4.5, W - 1.5, 1.8, s.title, { max: 44, min: 24, heading: true, bold: true, color: WHITE }),
+        m.icon(name, PAGE.w - M - 1.3, 5.6, 1.2),
+      ],
+    };
+  }
+  if (divider === 'block') {
+    return {
+      background: c.primary,
+      elements: [
+        m.rect(M, 4.35, 1.8, 0.1, c.accent),
+        m.text(M, 1.9, W - 2.5, 2.3, s.title, { max: 48, min: 24, heading: true, bold: true, color: WHITE, valign: 'bottom' }),
+        ...m.disc(name, PAGE.w - M - 2.0, 2.7, 1.8, c.accent),
+      ],
+    };
+  }
   if (s.type === 'closing') {
     return {
       background,
@@ -110,6 +138,8 @@ function body(tpl, s, m) {
   };
   // A takeaway banner takes the bottom of the slide, so graphics above it get shorter.
   const banner = !!s.takeaway;
+  // The data-first look keeps everything grey except the one thing that matters.
+  const series = tpl.look?.greyBars ? ['#B5B5B5', c.accent, '#6E6E6E', '#D4D4D4', '#8F8F8F', '#454545'] : chartColors(c);
   const bottom = banner ? 5.7 : TOP + BODY_H;
   if (banner) {
     out.push(m.rect(M, 5.8, W, 0.9, c.primary, 'roundRect'));
@@ -117,7 +147,7 @@ function body(tpl, s, m) {
     out.push(m.text(M + 0.95, 5.8, W - 1.15, 0.9, s.takeaway, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
   }
   if (Object.hasOwn(visuals, s.type)) {
-    out.push(...visuals[s.type](s, { c, m, font: tpl.bodyFont, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));
+    out.push(...visuals[s.type](s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));
     return out.filter((e) => e.type !== 'text' || e.text);
   }
   const bulletBox = (x, y, w, h, bullets, max) => m.text(x, y, w, h, bullets.join('\n'), { max, min: 11, bullets: true });
@@ -152,8 +182,9 @@ function body(tpl, s, m) {
     }
     case 'chart': {
       const round = s.chartType === 'pie' || s.chartType === 'doughnut';
+      const withStats = tpl.look?.stats !== false;
       const side = 3.6;
-      const w = W - side - 0.25;
+      const w = withStats ? W - side - 0.25 : W;
       const h = bottom - TOP - 0.15;
       const single = s.series.length === 1;
       const values = s.series[0].values;
@@ -162,7 +193,7 @@ function body(tpl, s, m) {
       out.push(m.rect(M, TOP + 0.05, w, h + 0.05, c.surface, 'roundRect'));
       out.push({
         type: 'chart', x: M + 0.1, y: TOP + 0.15, w: w - 0.2, h: h - 0.15, chartType: s.chartType, categories: s.categories, series: s.series,
-        colors: chartColors(c), font: tpl.bodyFont, color: c.text, ...(unit ? { unit } : {}),
+        colors: series, font: tpl.bodyFont, color: c.text, ...(unit ? { unit } : {}),
         ...(single && !round && s.chartType !== 'line' && s.chartType !== 'area' ? { highlight: values.indexOf(Math.max(...values)) } : {}),
       });
       // Large summary figures read straight from the chart's own data.
@@ -174,7 +205,7 @@ function body(tpl, s, m) {
         { value: show(low.v), label: `${round ? 'Smallest' : 'Lowest'}: ${low.label}`, icon: 'down', fill: c.accent },
       ];
       const th = (h + 0.05 - 0.2) / 2;
-      stats.forEach((stat, i) => {
+      (withStats ? stats : []).forEach((stat, i) => {
         const x = M + w + 0.25;
         const y = TOP + 0.05 + i * (th + 0.2);
         out.push(m.rect(x, y, side, th, stat.fill, 'roundRect'), m.icon(stat.icon, x + side - 0.75, y + 0.2, 0.55));

@@ -45,6 +45,8 @@ function slide(raw, i) {
   const s = { type: raw.type, title: str(raw.title, 160) };
   need(s.title, i, 'title is required');
   if (raw.notes) s.notes = str(raw.notes, 4000);
+  if (raw.kicker) s.kicker = str(raw.kicker, 70);
+  if (s.type === 'section' && Number.isInteger(raw.number)) s.number = raw.number;
   if (raw.source) s.source = str(raw.source, 300);
   if (raw.takeaway && s.type !== 'chart') s.takeaway = str(raw.takeaway);
   switch (s.type) {

@@ -2,7 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateSpec } from './schema.js';
 import { outlineFromText } from './outline.js';
-import { compileDeck } from './compile.js';
+import { buildDeck } from './choose.js';
+import { PALETTES, DECK_STYLES } from './styles.js';
 import { exportPptx } from './export.js';
 import { SLIDE_FORMAT, WRITING_RULES } from './format.js';
 
@@ -15,7 +16,12 @@ const deckArg = { type: 'object', description: 'Slide description; call slide_fo
 /** Model Context Protocol server: lets the user's own AI tool build decks in this app. */
 export function createMcpHandler(store, { url = 'http://localhost:4321' } = {}) {
   const summary = (d) => ({ id: d.id, title: d.title, slides: d.slides.length, editUrl: `${url}/#deck/${d.id}` });
-  const build = async (spec, templateId) => compileDeck(validateSpec(spec), await store.getTemplate(templateId || 'strategy-navy'));
+  const build = (spec, choice) => buildDeck(store, spec, choice);
+  const look = {
+    templateId: { type: 'string' },
+    color: { type: 'string', description: `One of ${PALETTES.map((p) => p.id).join(', ')}` },
+    deckStyle: { type: 'string', description: `One of ${DECK_STYLES.map((s) => s.id).join(', ')}` },
+  };
 
   const tools = [
     { name: 'slide_format', description: 'How to describe slides, and writing rules. Call before creating a deck.', inputSchema: object(), run: () => `${WRITING_RULES}\n\n${SLIDE_FORMAT}` },
@@ -25,8 +31,8 @@ export function createMcpHandler(store, { url = 'http://localhost:4321' } = {}) 
     },
     {
       name: 'create_deck', description: 'Create an editable deck. Returns its id and the address of the editor.',
-      inputSchema: object({ deck: deckArg, templateId: string }, ['deck']),
-      run: async (a) => summary(await store.createDeck(await build(a.deck, a.templateId))),
+      inputSchema: object({ deck: deckArg, ...look }, ['deck']),
+      run: async (a) => summary(await store.createDeck(await build(a.deck, a))),
     },
     {
       name: 'get_deck', description: 'Read a deck, including edits the user made in the editor (images are omitted)',
@@ -41,7 +47,7 @@ export function createMcpHandler(store, { url = 'http://localhost:4321' } = {}) 
       inputSchema: object({ id: string, deck: deckArg, templateId: string }, ['id', 'deck']),
       run: async (a) => {
         const current = await store.getDeck(a.id);
-        const next = await build(a.deck, a.templateId || current.templateId);
+        const next = await build(a.deck, { templateId: a.templateId || current.templateId });
         return summary(await store.saveDeck(a.id, { ...next, revision: current.revision }));
       },
     },
@@ -58,8 +64,8 @@ export function createMcpHandler(store, { url = 'http://localhost:4321' } = {}) 
     },
     {
       name: 'design_from_content', description: 'Turn raw text, notes or tab-separated tables into a designed deck of charts and infographics',
-      inputSchema: object({ content: string, title: string, templateId: string }, ['content']),
-      run: async (a) => summary(await store.createDeck(await build(outlineFromText(String(a.content ?? ''), { title: a.title ?? '' }), a.templateId))),
+      inputSchema: object({ content: string, title: string, ...look }, ['content']),
+      run: async (a) => summary(await store.createDeck(await build(outlineFromText(String(a.content ?? ''), { title: a.title ?? '' }), a))),
     },
   ];
 

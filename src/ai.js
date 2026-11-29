@@ -96,7 +96,7 @@ export async function runCli({ command, args, outputFile }, prompt) {
       // Windows .cmd launchers need a shell; every argument here is a fixed value.
       const viaShell = /\.cmd$/i.test(path);
       const child = viaShell
-        ? spawn(`"${path}" ${args.map((a) => (a === '' ? '""' : a)).join(' ')}`, { cwd, shell: true, windowsHide: true })
+        ? spawn(`"${path}" ${args.map((a) => (a === '' || /[\s&()^]/.test(a) ? `"${a}"` : a)).join(' ')}`, { cwd, shell: true, windowsHide: true })
         : spawn(path, args, { cwd, windowsHide: true });
       let out = '';
       let err = '';
