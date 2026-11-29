@@ -1,0 +1,14 @@
+{
+  "title": "Sample: second warehouse decision",
+  "slides": [
+    { "type": "title", "title": "Should we open a second warehouse?", "subtitle": "Sample deck with made-up numbers" },
+    { "type": "bullets", "title": "Current capacity will not carry next year's demand", "bullets": ["Storage is close to full at peak", "Late dispatches rise when space runs short", "Overflow storage is rented at short notice", "Teams lose time moving stock twice"], "source": "Illustrative data" },
+    { "type": "kpi", "title": "Three signals point to a capacity limit", "metrics": [{ "value": "94%", "label": "Peak space used" }, { "value": "2.4x", "label": "Late orders versus last year" }, { "value": "18%", "label": "Overflow cost growth" }] },
+    { "type": "chart", "title": "Demand overtakes capacity in the third quarter", "chartType": "bar", "categories": ["Q1", "Q2", "Q3", "Q4"], "series": [{ "name": "Demand", "values": [72, 84, 103, 118] }, { "name": "Capacity", "values": [95, 95, 95, 95] }], "takeaway": "A shortfall opens in Q3 and widens in Q4", "source": "Illustrative data" },
+    { "type": "columns", "title": "Three options differ mainly in speed and cost", "columns": [{ "heading": "Rent overflow", "bullets": ["Fast to start", "Highest unit cost"] }, { "heading": "Lease new site", "bullets": ["Ready in two quarters", "Moderate fixed cost"] }, { "heading": "Expand current", "bullets": ["Slowest", "Disrupts operations"] }] },
+    { "type": "table", "title": "Leasing gives the best balance", "rows": [["Option", "Time to ready", "Annual cost", "Risk"], ["Rent overflow", "1 month", "High", "Low"], ["Lease new site", "6 months", "Medium", "Medium"], ["Expand current", "12 months", "Low", "High"]] },
+    { "type": "matrix", "title": "Leasing is high value for manageable effort", "xAxis": "Effort", "yAxis": "Value", "quadrants": [{ "heading": "Quick wins", "detail": "Re-slot fast-moving stock" }, { "heading": "Major moves", "detail": "Lease the new site" }, { "heading": "Fill-ins", "detail": "Tidy returns area" }, { "heading": "Avoid", "detail": "Full rebuild now" }] },
+    { "type": "process", "title": "We can be live within two quarters", "steps": [{ "title": "Shortlist", "detail": "Compare three sites" }, { "title": "Sign", "detail": "Agree lease terms" }, { "title": "Fit out", "detail": "Racking and systems" }, { "title": "Go live", "detail": "Move fast sellers first" }] },
+    { "type": "closing", "title": "Approve the site search this month", "subtitle": "Next review in four weeks" }
+  ]
+}

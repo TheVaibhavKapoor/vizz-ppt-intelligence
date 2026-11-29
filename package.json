@@ -1,0 +1,22 @@
+{
+  "name": "vizz-ppt-intelligence",
+  "version": "0.2.0",
+  "description": "Vizz PPT Intelligence: turns your content into board-ready, editable PowerPoint decks",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/server.js",
+    "test": "node --test",
+    "mcp": "node bin/mcp.js",
+    "connect": "node bin/connect.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "jszip": "^3.10.2",
+    "pptxgenjs": "4.0.0"
+  },
+  "private": true
+}

@@ -1,0 +1,73 @@
+FY26 Board Review (sample with made-up numbers)
+
+Performance
+Revenue grew 18% to ₹42 Cr this year. Customer count reached 1,200. Churn fell to 3%. The team opened two new offices in the west.
+
+Quarterly revenue
+| Quarter | Revenue |
+| Q1 | 8 |
+| Q2 | 9.5 |
+| Q3 | 11 |
+| Q4 | 13.5 |
+
+Revenue mix
+- Products: 55%
+- Services: 30%
+- Support: 15%
+
+Operating health
+- On-time delivery: 91%
+- Customer retention: 86%
+- Employee engagement: 74%
+
+Profit bridge
+- FY25 profit: 10
+- Price: +4
+- Volume: +3
+- Costs: -2
+
+Sales funnel
+- Leads: 4000
+- Qualified: 1500
+- Proposals: 600
+- Won: 180
+
+Milestones
+- 2023: First plant commissioned
+- 2024: Exports started in two markets
+- 2025: Second product line launched
+- 2026: National distribution in place
+
+Growth flywheel
+- Better service
+- More referrals
+- Higher volume
+- Lower unit cost
+
+Strategic priorities
+- Capacity: add a second shift before the festive peak
+- Talent: hire regional sales leads
+- Systems: move planning off spreadsheets
+- Margin: renegotiate top supplier contracts
+
+Strengths
+- Trusted brand
+- Strong service team
+
+Weaknesses
+- Single plant
+- Manual planning
+
+Opportunities
+- Export markets
+- Service contracts
+
+Threats
+- Price competition
+- Input cost swings
+
+Next steps
+1. Approve capacity budget
+2. Hire regional leads
+3. Start planning system pilot
+4. Review progress in 90 days

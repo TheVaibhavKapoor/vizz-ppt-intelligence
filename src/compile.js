@@ -1,0 +1,254 @@
+import { PAGE } from './page.js';
+import { visuals } from './visuals.js';
+import { chartColors, mix } from './colors.js';
+import { parseCell } from './numbers.js';
+import { pickIcon } from '../public/icons.js';
+
+export { PAGE };
+
+const M = 0.6; // side margin
+const W = PAGE.w - 2 * M;
+const TOP = 1.75; // body starts here
+const BODY_H = 4.95;
+const WHITE = '#FFFFFF';
+const GAIN = '#DFF1E4';
+const LOSS = '#FBE3E0';
+
+/** Largest font size (points) at which text should fit a box of w by h inches. An estimate, not a measurement. */
+export function fitSize(text, w, h, max, min) {
+  for (let size = max; size > min; size -= 1) {
+    const perLine = Math.max(1, Math.floor((w * 72 - 14) / (size * 0.54)));
+    const lines = String(text).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+    if ((lines * size * 1.25) / 72 <= h - 0.1) return size;
+  }
+  return min;
+}
+
+function makers(tpl) {
+  const c = tpl.colors;
+  const rect = (x, y, w, h, fill, type = 'rect') => ({ type, x, y, w, h, fill });
+  const icon = (name, x, y, size, fill = WHITE) => ({ type: 'icon', name, x, y, w: size, h: size, fill });
+  return {
+    rect,
+    icon,
+    /** An icon centred on a colored disc. */
+    disc: (name, x, y, size, fill, ink = WHITE) => [rect(x, y, size, size, fill, 'ellipse'), icon(name, x + size * 0.22, y + size * 0.22, size * 0.56, ink)],
+    text: (x, y, w, h, text, { max = 18, min = 14, color = c.text, heading = false, fine = false, ...rest } = {}) => {
+      // Nothing on a slide goes below 14 points; only source, footer and page number use 12.
+      const low = fine ? 12 : Math.max(14, min);
+      return {
+        type: 'text', x, y, w, h, text, size: fitSize(text, w - (rest.bullets ? 0.35 : 0), h, Math.max(low, max), low), color,
+        font: heading ? tpl.headingFont : tpl.bodyFont, bold: false, italic: false, bullets: false, align: 'left', valign: 'top', ...rest,
+      };
+    },
+  };
+}
+
+function header(tpl, s, m, index) {
+  const c = tpl.colors;
+  const band = tpl.style === 'band';
+  const title = (color) => m.text(M, 0.4, W - 1.05, 1.0, s.title, { max: 30, min: 22, heading: true, bold: true, color, valign: 'middle' });
+  const mark = m.disc(pickIcon(s.title, index), PAGE.w - M - 0.8, 0.45, 0.8, band ? WHITE : c.primary, band ? c.primary : WHITE);
+  if (band) return [m.rect(0, 0, PAGE.w, 1.5, c.primary), title(WHITE), ...mark];
+  if (tpl.style === 'bar') return [m.rect(0, 0.4, 0.18, 1.0, c.accent), title(c.primary), ...mark];
+  if (tpl.style === 'rule') return [title(c.primary), m.rect(M, 1.48, W, 0.03, c.primary), m.rect(M, 1.48, 1.8, 0.07, c.accent), ...mark];
+  return [title(c.text), m.rect(M + 0.1, 1.45, 0.9, 0.08, c.accent), ...mark];
+}
+
+function cover(tpl, s, m, index) {
+  const c = tpl.colors;
+  const dark = s.type !== 'section';
+  const fg = dark ? WHITE : c.primary;
+  const background = dark ? c.primary : c.surface;
+  const tint = (amount) => (dark ? mix(c.primary, amount) : mix(c.primary, 1 - amount));
+  const name = s.type === 'closing' ? 'flag' : s.type === 'title' ? 'bars' : pickIcon(`${s.title} ${s.subtitle}`, index);
+  if (s.type === 'closing') {
+    return {
+      background,
+      elements: [
+        m.rect(0, 6.6, PAGE.w, 0.9, tint(0.1)),
+        m.rect(0, 6.6, PAGE.w * 0.35, 0.12, c.accent),
+        ...m.disc(name, PAGE.w / 2 - 0.65, 0.9, 1.3, c.accent),
+        m.text(M, 2.4, W, 1.9, s.title, { max: 48, min: 24, heading: true, bold: true, color: fg, align: 'center', valign: 'bottom' }),
+        m.rect(PAGE.w / 2 - 0.75, 4.45, 1.5, 0.1, c.accent),
+        ...(s.subtitle ? [m.text(M, 4.8, W, 1.1, s.subtitle, { max: 22, min: 12, color: dark ? WHITE : c.muted, align: 'center' })] : []),
+      ],
+    };
+  }
+  return {
+    background,
+    elements: [
+      // Cover art when there is some, otherwise layered circles; then a small bar motif.
+      ...(s.image
+        ? [m.rect(8.12, 1.52, 4.96, 3.4, c.accent), { type: 'image', x: 8.2, y: 1.6, w: 4.8, h: 3.2, data: s.image }]
+        : [m.rect(8.7, 1.35, 4.6, 4.6, tint(0.1), 'ellipse'), m.rect(9.35, 2.0, 3.3, 3.3, tint(0.2), 'ellipse'), ...m.disc(name, 10.05, 2.7, 1.9, c.accent)]),
+      ...[0.5, 0.8, 1.15, 1.55].map((h, i) => m.rect(8.8 + i * 0.42, 7.5 - h, 0.28, h, i === 3 ? c.accent : tint(0.3))),
+      m.rect(0, 0, 0.22, 7.5, c.accent),
+      m.text(M, 1.5, 7.9, 2.7, s.title, { max: 46, min: 22, heading: true, bold: true, color: fg, valign: 'bottom' }),
+      m.rect(M + 0.1, 4.45, 1.5, 0.1, c.accent),
+      ...(s.subtitle ? [m.text(M, 4.8, 7.9, 1.6, s.subtitle, { max: 20, min: 11, color: dark ? WHITE : c.muted })] : []),
+    ],
+  };
+}
+
+/** Soft green for gains and red for losses, for cells written with a sign. */
+function heatFills(rows) {
+  const fills = rows.map((row, i) => row.map((cell, k) => {
+    const n = i && k ? parseCell(cell) : null;
+    if (!n || !/^[+-]/.test(cell.trim())) return null;
+    return n.value < 0 ? LOSS : n.value > 0 ? GAIN : null;
+  }));
+  return fills.flat().some(Boolean) ? fills : null;
+}
+
+function body(tpl, s, m) {
+  const c = tpl.colors;
+  const out = [];
+  const grid = (n, gap = 0.3) => {
+    const w = (W - gap * (n - 1)) / n;
+    return { w, x: (i) => M + i * (w + gap) };
+  };
+  // A takeaway banner takes the bottom of the slide, so graphics above it get shorter.
+  const banner = !!s.takeaway;
+  const bottom = banner ? 5.7 : TOP + BODY_H;
+  if (banner) {
+    out.push(m.rect(M, 5.8, W, 0.9, c.primary, 'roundRect'));
+    out.push(...m.disc('bulb', M + 0.15, 5.95, 0.6, c.accent));
+    out.push(m.text(M + 0.95, 5.8, W - 1.15, 0.9, s.takeaway, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
+  }
+  if (Object.hasOwn(visuals, s.type)) {
+    out.push(...visuals[s.type](s, { c, m, font: tpl.bodyFont, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));
+    return out.filter((e) => e.type !== 'text' || e.text);
+  }
+  const bulletBox = (x, y, w, h, bullets, max) => m.text(x, y, w, h, bullets.join('\n'), { max, min: 11, bullets: true });
+
+  switch (s.type) {
+    case 'bullets':
+      out.push(bulletBox(M, TOP + 0.15, W, bottom - TOP - 0.3, s.bullets, 22));
+      break;
+    case 'columns': {
+      const g = grid(s.columns.length);
+      s.columns.forEach((col, i) => {
+        out.push(m.rect(g.x(i), TOP + 0.1, g.w, 0.8, i % 2 ? c.accent : c.primary, 'roundRect'));
+        out.push(m.icon(pickIcon(col.heading, i), g.x(i) + 0.2, TOP + 0.25, 0.5));
+        out.push(m.text(g.x(i) + 0.8, TOP + 0.1, g.w - 0.9, 0.8, col.heading, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
+        out.push(m.rect(g.x(i), TOP + 1.0, g.w, bottom - TOP - 1.0, c.surface, 'roundRect'));
+        if (col.bullets.length) out.push(bulletBox(g.x(i) + 0.1, TOP + 1.2, g.w - 0.2, bottom - TOP - 1.4, col.bullets, 20));
+      });
+      break;
+    }
+    case 'kpi': {
+      const g = grid(s.metrics.length);
+      const h = bottom - TOP - 0.2;
+      s.metrics.forEach((k, i) => {
+        const tone = i % 2 ? c.accent : c.primary;
+        const y = TOP + 0.1;
+        out.push(m.rect(g.x(i), y, g.w, h, c.surface, 'roundRect'), m.rect(g.x(i) + 0.25, y + h - 0.09, g.w - 0.5, 0.09, tone));
+        out.push(...m.disc(pickIcon(k.label, i), g.x(i) + g.w / 2 - 0.55, y + 0.25, 1.1, tone));
+        out.push(m.text(g.x(i), y + 1.5, g.w, h * 0.32, k.value, { max: 60, min: 22, heading: true, bold: true, color: c.primary, align: 'center', valign: 'middle' }));
+        out.push(m.text(g.x(i) + 0.15, y + 1.55 + h * 0.32, g.w - 0.3, h - 1.75 - h * 0.32, k.label, { max: 18, color: c.text, align: 'center' }));
+      });
+      break;
+    }
+    case 'chart': {
+      const round = s.chartType === 'pie' || s.chartType === 'doughnut';
+      const side = 3.6;
+      const w = W - side - 0.25;
+      const h = bottom - TOP - 0.15;
+      const single = s.series.length === 1;
+      const values = s.series[0].values;
+      const unit = s.unit ?? '';
+      const show = (v) => `${Number(v.toFixed(2)).toLocaleString('en-US')}${unit}`;
+      out.push(m.rect(M, TOP + 0.05, w, h + 0.05, c.surface, 'roundRect'));
+      out.push({
+        type: 'chart', x: M + 0.1, y: TOP + 0.15, w: w - 0.2, h: h - 0.15, chartType: s.chartType, categories: s.categories, series: s.series,
+        colors: chartColors(c), font: tpl.bodyFont, color: c.text, ...(unit ? { unit } : {}),
+        ...(single && !round && s.chartType !== 'line' && s.chartType !== 'area' ? { highlight: values.indexOf(Math.max(...values)) } : {}),
+      });
+      // Large summary figures read straight from the chart's own data.
+      const all = s.series.flatMap((x) => x.values.map((v, i) => ({ v, label: single ? s.categories[i] : `${x.name}, ${s.categories[i]}` })));
+      const high = all.reduce((a, b) => (b.v > a.v ? b : a));
+      const low = all.reduce((a, b) => (b.v < a.v ? b : a));
+      const stats = [
+        { value: show(high.v), label: `${round ? 'Largest' : 'Highest'}: ${high.label}`, icon: 'up', fill: c.primary },
+        { value: show(low.v), label: `${round ? 'Smallest' : 'Lowest'}: ${low.label}`, icon: 'down', fill: c.accent },
+      ];
+      const th = (h + 0.05 - 0.2) / 2;
+      stats.forEach((stat, i) => {
+        const x = M + w + 0.25;
+        const y = TOP + 0.05 + i * (th + 0.2);
+        out.push(m.rect(x, y, side, th, stat.fill, 'roundRect'), m.icon(stat.icon, x + side - 0.75, y + 0.2, 0.55));
+        out.push(m.text(x + 0.2, y + 0.12, side - 1.05, th * 0.5, stat.value, { max: 44, min: 28, heading: true, bold: true, color: WHITE, valign: 'middle' }));
+        out.push(m.text(x + 0.2, y + 0.12 + th * 0.5, side - 0.35, th * 0.5 - 0.16, stat.label, { max: 18, color: WHITE }));
+      });
+      break;
+    }
+    case 'table': {
+      const longest = Math.max(...s.rows.flat().map((v) => v.length));
+      const size = longest > 45 || s.rows[0].length > 4 ? 16 : 20;
+      const fills = heatFills(s.rows);
+      out.push({
+        type: 'table', x: M, y: TOP + 0.15, w: W, h: Math.min(bottom - TOP - 0.2, s.rows.length * (longest > 45 ? 0.95 : 0.8)), rows: s.rows, size,
+        font: tpl.bodyFont, color: c.text, headerFill: c.primary, headerColor: WHITE, lineColor: mix(c.muted, 0.7), ...(fills ? { fills } : {}),
+      });
+      break;
+    }
+    case 'process': {
+      const g = grid(s.steps.length, 0.08);
+      const detailed = s.steps.some((x) => x.detail);
+      s.steps.forEach((step, i) => {
+        const tone = i % 2 ? c.accent : c.primary;
+        out.push(m.rect(g.x(i), 1.95, g.w, 1.1, tone, 'chevron'));
+        out.push(m.icon(pickIcon(`${step.title} ${step.detail}`, i), g.x(i) + g.w / 2 - 0.32, 2.18, 0.64));
+        out.push(m.rect(g.x(i), 3.25, g.w - 0.12, bottom - 3.35, c.surface, 'roundRect'));
+        out.push(m.text(g.x(i), 3.4, g.w - 0.12, 0.75, String(i + 1 + (s.start ?? 0)).padStart(2, '0'), { max: 32, heading: true, bold: true, color: tone, align: 'center' }));
+        out.push(m.text(g.x(i) + 0.05, 4.2, g.w - 0.22, detailed ? 0.9 : bottom - 4.4, step.title, { max: 22, bold: true, color: c.primary, align: 'center' }));
+        if (step.detail) out.push(m.text(g.x(i) + 0.05, 5.15, g.w - 0.22, bottom - 5.3, step.detail, { max: 18, align: 'center' }));
+      });
+      break;
+    }
+    case 'matrix': {
+      const w = (W - 0.15) / 2;
+      const h = (bottom - TOP - 0.55) / 2;
+      const swot = ['shield', 'warning', 'up', 'bolt'];
+      s.quadrants.forEach((q, i) => {
+        const x = M + (i % 2) * (w + 0.15);
+        const y = TOP + 0.1 + Math.floor(i / 2) * (h + 0.15);
+        const tone = i % 3 ? c.accent : c.primary;
+        const name = q.heading === ['Strengths', 'Weaknesses', 'Opportunities', 'Threats'][i] ? swot[i] : pickIcon(q.heading, i);
+        out.push(m.rect(x, y, w, h, c.surface, 'roundRect'), m.rect(x, y + 0.15, 0.09, h - 0.3, tone));
+        out.push(...m.disc(name, x + w - 1.0, y + 0.2, 0.8, tone));
+        out.push(m.text(x + 0.25, y + 0.2, w - 1.4, 0.6, q.heading, { max: 22, bold: true, color: c.primary, valign: 'middle' }));
+        if (q.detail) out.push(m.text(x + 0.25, y + 0.9, w - 1.4, h - 1.0, q.detail, { max: 18 }));
+      });
+      const axes = [s.xAxis && `Across: ${s.xAxis} →`, s.yAxis && `Down to up: ${s.yAxis} ↑`].filter(Boolean).join('     ');
+      if (axes) out.push(m.text(M, TOP + 2 * h + 0.3, W, 0.35, axes, { max: 13, color: c.muted, align: 'center' }));
+      break;
+    }
+  }
+  return out.filter((e) => e.type !== 'text' || e.text);
+}
+
+/** Turns a validated spec plus a brand template into positioned, editable elements. */
+export function compileDeck(spec, tpl) {
+  const m = makers(tpl);
+  const c = tpl.colors;
+  const slides = spec.slides.map((s, i) => {
+    const isCover = ['title', 'section', 'closing'].includes(s.type);
+    const page = isCover ? cover(tpl, s, m, i) : { background: c.background, elements: [...header(tpl, s, m, i), ...body(tpl, s, m)] };
+    if (!isCover) {
+      if (s.source) page.elements.push(m.text(M, 6.75, 8, 0.3, `Source: ${s.source}`, { max: 12, fine: true, color: c.muted }));
+      if (tpl.footer) page.elements.push(m.text(M, 7.1, 6, 0.3, tpl.footer, { max: 12, fine: true, color: c.muted }));
+      page.elements.push(m.text(PAGE.w - M - 0.8, 7.1, 0.8, 0.3, String(i + 1), { max: 12, fine: true, color: c.muted, align: 'right' }));
+    }
+    if (tpl.logo && (!isCover || s.type === 'title')) {
+      const ratio = tpl.logoRatio || 1;
+      const h = Math.min(0.55, 1.8 / ratio);
+      const w = h * ratio;
+      // Below the title icon on content slides, top right on the cover.
+      page.elements.push({ type: 'image', x: PAGE.w - M - w, y: s.type === 'title' ? 0.4 : 6.75, w, h, data: tpl.logo });
+    }
+    return { background: page.background, notes: s.notes ?? '', elements: page.elements };
+  });
+  return { title: spec.title, templateId: tpl.id, slides };
+}

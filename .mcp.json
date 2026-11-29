@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "vizz": {
+      "command": "node",
+      "args": [
+        "bin/mcp.js"
+      ]
+    }
+  }
+}
