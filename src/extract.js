@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { httpError } from './store.js';
+import { httpError } from './errors.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_CHARS = 200_000;
@@ -30,7 +30,7 @@ async function readDocx(buffer) {
 export async function extractText(filename, buffer) {
   if (buffer.length > MAX_BYTES) throw httpError(413, 'Attachments are limited to 5 MB');
   let text;
-  if (/\.(txt|md|markdown|csv|json)$/i.test(filename)) text = buffer.toString('utf8').replace(/^﻿/, '');
+  if (/\.(txt|md|markdown|csv|json)$/i.test(filename)) text = new TextDecoder().decode(buffer);
   else if (/\.docx$/i.test(filename)) text = await readDocx(buffer);
   else throw httpError(415, 'That file type is not supported. Use .txt, .md, .csv, .json or .docx');
   return text.slice(0, MAX_CHARS);

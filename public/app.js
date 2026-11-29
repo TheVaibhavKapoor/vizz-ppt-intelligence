@@ -1,5 +1,6 @@
 import { h, renderSlide, renderElement, PAGE } from './render.js';
 import { ICONS } from './icons.js';
+import { api, download, hosted } from './api.js';
 
 const view = document.getElementById('view');
 const status = document.getElementById('status');
@@ -8,13 +9,6 @@ let leave = async () => {}; // run before switching screens
 function say(message, isError = false) {
   status.textContent = message;
   status.className = isError ? 'error' : '';
-}
-
-async function api(method, path, body) {
-  const res = await fetch(`/api/${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-  const data = await res.json().catch(() => ({ error: `Server answered ${res.status}` }));
-  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
-  return data;
 }
 
 const guard = (fn) => async (...args) => {
@@ -30,65 +24,112 @@ const readAs = (file, how) => new Promise((resolve, reject) => {
 
 const field = (label, control, hint) => h('label', { className: 'field' }, h('span', {}, label), control, hint ? h('small', {}, hint) : null);
 const option = (value, label) => h('option', { value }, label);
+const button = (label, onclick, extra = {}) => h('button', { type: 'button', onclick, ...extra }, label);
+
+/** A slide shown large in a dialog, so labels and footnotes can be read. */
+function inspect(slide) {
+  const dialog = h('dialog', { className: 'zoomed', onclick: () => dialog.close(), onclose: () => dialog.remove() },
+    renderSlide(slide, Math.min(1200, window.innerWidth - 60)), h('small', {}, 'Click anywhere or press Esc to close'));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+/** Text that can be copied with one press. */
+function copyable(text) {
+  return h('div', { className: 'copy' }, h('pre', {}, text), button('Copy', guard(async () => {
+    await navigator.clipboard.writeText(text);
+    say('Copied');
+  })));
+}
 
 /* ---------- New deck ---------- */
 
 async function home() {
-  const [templates, decks, ai, options_] = await Promise.all([api('GET', 'templates'), api('GET', 'decks'), api('GET', 'ai'), api('GET', 'styles')]);
+  const [templates, ai, choices] = await Promise.all([api('GET', 'templates'), api('GET', 'ai'), api('GET', 'styles')]);
 
-  let color = options_.palettes[0].id;
-  const preview = h('div', { className: 'gallery' });
-  const note = h('small', {});
-  const groups = [...new Set(options_.styles.map((s) => s.group))];
-  const deckStyle = h('select', { onchange: () => look() }, groups.map((g) => h('optgroup', { label: g }, options_.styles.filter((s) => s.group === g).map((s) => option(s.id, s.name)))));
+  /* Style, color and brand */
+  let color = choices.palettes[0].id;
+  let style = choices.styles[0].id;
   const brands = templates.filter((t) => t.id.startsWith('custom-'));
   const brandSelect = h('select', { onchange: () => look() }, option('', 'No brand template'), brands.map((t) => option(t.id, t.name)));
-  const own = [options_.palettes[0].primary, options_.palettes[0].accent].map((value, i) => h('input', { type: 'color', value: value.toLowerCase(), 'aria-label': i ? 'Accent color' : 'Main color', onchange: () => { color = 'own'; look(); } }));
-  const swatches = h('div', { className: 'palette' }, options_.palettes.map((p) => h('button', {
-    type: 'button', className: 'swatch', title: p.name, 'data-id': p.id, onclick: () => { color = p.id; brandSelect.value = ''; look(); },
+  const own = [choices.palettes[0].primary, choices.palettes[0].accent].map((value, i) => h('input', { type: 'color', value: value.toLowerCase(), 'aria-label': i ? 'Accent color' : 'Main color', onchange: () => { color = 'own'; brandSelect.value = ''; look(); } }));
+  const swatches = h('div', { className: 'palette' }, choices.palettes.map((p) => h('button', {
+    type: 'button', className: 'swatch', 'data-id': p.id, onclick: () => { color = p.id; brandSelect.value = ''; look(); },
   }, h('span', { style: { background: p.primary } }), h('span', { style: { background: p.accent } }), p.name)));
-  /** The current color, style and brand, as the server expects them. */
+  const styleCards = h('div', { className: 'styles', role: 'radiogroup', 'aria-label': 'Presentation style' }, choices.styles.map((s) => h('button', {
+    type: 'button', role: 'radio', className: 'style-card', 'data-id': s.id, onclick: () => { style = s.id; look(); },
+  }, h('strong', {}, s.name), h('small', {}, s.description))));
+  /** The current color, style and brand, as the engine expects them. */
   const choice = () => ({
-    deckStyle: deckStyle.value,
+    deckStyle: style,
     brandId: brandSelect.value || undefined,
     color: brandSelect.value ? undefined : color === 'own' ? { primary: own[0].value, accent: own[1].value } : color,
   });
+
+  /* Preview */
+  const big = h('button', { type: 'button', className: 'big', 'aria-label': 'Enlarge preview' });
+  const strip = h('div', { className: 'strip' });
+  let shown = 0;
   let latest = 0;
   const look = guard(async () => {
     for (const b of swatches.children) b.setAttribute('aria-pressed', String(!brandSelect.value && b.dataset.id === color));
-    note.textContent = options_.styles.find((s) => s.id === deckStyle.value).description;
+    for (const b of styleCards.children) b.setAttribute('aria-checked', String(b.dataset.id === style));
     const mine = ++latest;
     const deck = await api('POST', 'preview', choice());
-    if (mine === latest) preview.replaceChildren(...deck.slides.slice(0, 3).map((slide) => renderSlide(slide, 230)));
+    if (mine !== latest) return;
+    const text = (s) => s.elements.map((e) => e.text ?? '').join(' ');
+    const summary = deck.slides.find((s) => /Executive summary|Summary of findings/i.test(text(s)));
+    const exhibit = deck.slides.find((s) => s.elements.some((e) => e.type === 'chart') || /What it means/.test(text(s))) ?? deck.slides.at(-1);
+    const views = [['Cover', deck.slides[0]], ['Exhibit', exhibit], ['Summary', summary]].filter(([, s]) => s);
+    shown = Math.min(shown, views.length - 1);
+    const paint = () => {
+      const width = Math.max(260, Math.min(520, big.parentElement.clientWidth - 4));
+      big.replaceChildren(renderSlide(views[shown][1], width));
+      big.onclick = () => inspect(views[shown][1]);
+      strip.replaceChildren(...views.map(([name, s], i) => h('button', { type: 'button', 'aria-current': String(i === shown), onclick: () => { shown = i; paint(); } }, renderSlide(s, 130), h('small', {}, name))));
+    };
+    paint();
   });
 
-  const brief = h('textarea', { rows: 3, placeholder: 'e.g. A 10-slide case for opening a second warehouse, for the leadership team' });
-  const content = h('textarea', { rows: 8, placeholder: 'Paste notes or a report. "# Title", "## Slide heading", "- bullet" and | tables | work best.' });
+  /* Source material */
+  const brief = h('input', { type: 'text', placeholder: 'e.g. Case for a second warehouse, for the leadership team' });
+  const content = h('textarea', { rows: 14, id: 'source', placeholder: 'Paste notes, a report or spreadsheet rows.\n\n## Slide heading\n- bullet point\n| Region | Sales |\n| North | 40 |' });
   let filename = '';
-  const file = h('input', { type: 'file', accept: '.txt,.md,.markdown,.csv,.json,.docx', onchange: guard(async () => {
+  const file = h('input', { type: 'file', hidden: true, accept: '.txt,.md,.markdown,.csv,.json,.docx', onchange: guard(async () => {
     const f = file.files[0];
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) throw new Error('Attachments are limited to 5 MB');
     const base64 = String(await readAs(f, 'readAsDataURL')).split(',')[1] ?? '';
     content.value = (await api('POST', 'extract', { filename: f.name, base64 })).text;
     filename = f.name;
+    file.value = '';
     say(`Added ${f.name}`);
   }) });
+  const sample = button('Try sample', guard(async () => {
+    const res = await fetch(hosted ? 'sample.md' : '/sample.md');
+    if (!res.ok) throw new Error('The sample could not be loaded');
+    content.value = await res.text();
+    filename = '';
+    say('Sample added. Press Generate deck.');
+  }));
 
-  const method = h('select', { onchange: () => paint() },
-    option('draft', 'Smart design from source material (no AI)'),
+  /* Build method */
+  const method = h('select', { onchange: () => paintMethod() },
+    option('draft', 'Smart design (no AI)'),
     option('agents', 'AI agent team: a designer, writer and critic for every slide'),
     option('local', 'Local AI model on this computer (free)'),
-    option('terminal', 'My AI builds it from my terminal (recommended)'),
+    option('terminal', 'My AI builds it from my terminal'),
     option('cli', 'This app runs my AI command-line tool'),
     option('api', 'API key or local model'));
+  // The hosted playground runs in the browser, where only Smart design is available.
+  if (hosted) for (const extra of [...method.options].filter((o) => o.value !== 'draft')) extra.remove();
   const count = h('input', { type: 'number', min: 3, max: 40, value: 10 });
   const research = h('input', { type: 'checkbox' });
   const cliTool = h('select', {}, ai.cli.claudeAllowed ? option('claude', `Claude Code${ai.cli.claude ? '' : ' (not found)'}`) : null, option('codex', `Codex${ai.cli.codex ? '' : ' (not found)'}`));
   const acknowledged = h('input', { type: 'checkbox' });
-  const apiProvider = h('select', { onchange: () => paint() }, option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible (incl. local Ollama)'));
+  const apiProvider = h('select', { onchange: () => paintMethod() }, option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible (incl. local Ollama)'));
   const localModel = h('select', {}, ai.local.models.map((name) => option(name, name)));
-  const engine = h('select', { onchange: () => paint() }, option('local', 'Local model (free)'), option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible'), option('codex', 'Codex command-line tool'));
+  const engine = h('select', { onchange: () => paintMethod() }, option('local', 'Local model (free)'), option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible'), option('codex', 'Codex command-line tool'));
   const imageModel = h('input', { type: 'text', placeholder: 'leave empty for no pictures' });
   const imageKey = h('input', { type: 'password', autocomplete: 'off' });
   const imageUrl = h('input', { type: 'url', placeholder: 'https://api.openai.com/v1' });
@@ -96,15 +137,17 @@ async function home() {
   const model = h('input', { type: 'text' });
   const baseUrl = h('input', { type: 'url', placeholder: 'https://api.openai.com/v1' });
   const options = h('div', { className: 'options' });
-  const submit = h('button', { type: 'submit', className: 'primary' }, 'Create deck');
+  const submit = h('button', { type: 'submit', className: 'primary generate' }, 'Generate deck');
 
-  function paint() {
+  function paintMethod() {
     const m = method.value;
     const openai = m === 'agents' ? engine.value === 'openai' : apiProvider.value === 'openai';
     model.placeholder = openai ? 'model name (required)' : 'claude-opus-5-5';
     submit.hidden = m === 'terminal';
     const shared = [field('Number of slides', count), h('label', { className: 'check' }, research, 'Research the topic on the web')];
-    options.replaceChildren(...(m === 'draft' ? [h('p', {}, 'Builds charts and exhibits from your material and calculates findings from the supplied figures. Runs locally.')]
+    options.replaceChildren(...(m === 'draft' ? [h('p', { className: 'hint' }, hosted
+      ? 'Builds charts and findings from your material, inside this browser. To use your own AI, run Vizz on your computer.'
+      : 'Builds charts and exhibits from your material and calculates findings from the supplied figures. Runs locally.')]
       : m === 'agents' ? [
         h('p', {}, 'Each slide gets its own agents, then a fact check. This makes several AI calls per slide, so paid services cost more.'),
         field('Powered by', engine),
@@ -120,11 +163,8 @@ async function home() {
       ] : m === 'local' ? (ai.local.models.length
         ? [field('Model', localModel, 'Small models can write weak headlines. A slide with figures that are not in your content is replaced by the smart design.')]
         : [h('p', {}, ai.local.running ? 'Ollama is running but has no model. Add one with:' : 'No local model is running. Install Ollama from ollama.com (needs several GB of free disk space), then run:'), h('pre', {}, 'ollama pull qwen2.5:3b'), h('p', {}, 'Reload this page afterwards.')])
-      : m === 'terminal' ? [
-        h('p', {}, 'Run "npm run connect" in the project folder for ready-made commands, then ask your AI: "Research X and create a deck in Vizz." It appears under Recent decks.'),
-        h('p', {}, 'Claude Code:'), h('pre', {}, 'claude mcp add vizz -- node "$PWD/bin/mcp.js"'),
-        h('p', {}, 'Codex:'), h('pre', {}, 'codex mcp add vizz -- node "$PWD/bin/mcp.js"'),
-      ] : m === 'cli' ? [
+      : m === 'terminal' ? [h('p', {}, 'Connect your tool once, then ask it for a deck. It appears under Recent decks.'), h('a', { href: '#connect' }, 'Open Connectors')]
+      : m === 'cli' ? [
         field('AI tool', cliTool), ...shared,
         h('label', { className: 'check warn' }, acknowledged, 'I understand this uses my own plan, that provider terms may not allow it (Anthropic restricts third-party apps from using Claude plans), and that the account risk is mine.'),
       ] : [
@@ -142,6 +182,7 @@ async function home() {
     try {
       let deck;
       if (method.value === 'draft') {
+        say('Building slides…');
         deck = await api('POST', 'decks', { text: content.value.trim() ? content.value : brief.value, filename, ...choice() });
       } else if (method.value === 'agents') {
         say('The agent team is working through your slides. This can take several minutes…');
@@ -173,60 +214,81 @@ async function home() {
       submit.disabled = false;
     }
   }) },
-  h('h1', {}, 'Create a presentation'),
-  h('p', {}, 'Turn source material into an editable PowerPoint with charts, findings, and source notes.'),
-  h('h2', {}, 'Presentation style'), field('Style', deckStyle), note,
+  h('div', { className: 'label-row' }, h('label', { htmlFor: 'source' }, h('h2', {}, 'Source material')), button('Upload file', () => file.click()), sample, file),
+  content, h('small', { className: 'hint' }, 'Text, Markdown, CSV, JSON or Word, up to 5 MB.'),
+  field('What is this deck for? (optional)', brief),
+  h('h2', {}, 'Presentation style'), styleCards,
   h('h2', {}, 'Palette'), swatches,
   h('div', { className: 'row' }, h('span', {}, 'Your own colors:'), own),
-  brands.length ? field('Or use your brand template', brandSelect) : null,
-  preview,
-  h('h2', {}, 'Source material'),
-  field('What is this deck for?', brief), field('Your content', content), field('Or attach a file', file, '.txt, .md, .csv, .json or .docx, up to 5 MB'),
+  field('Or use a brand template', brandSelect, brands.length ? '' : 'None saved yet. Make one under Brand templates.'),
   h('h2', {}, 'Build method'), field('Method', method), options, submit);
 
-  const recent = h('aside', {}, h('h2', {}, 'Recent decks'),
-    decks.length ? h('ul', { className: 'decks' }, decks.map((d) => h('li', {},
-      h('a', { href: `#deck/${d.id}` }, d.title), h('small', {}, `${d.slides} slides`),
-      h('button', { type: 'button', onclick: guard(async () => {
-        if (!confirm(`Delete "${d.title}"? This cannot be undone.`)) return;
-        await api('DELETE', `decks/${d.id}`);
-        await route();
-      }) }, 'Delete'))))
-      : h('p', {}, 'No decks yet.'),
-    h('button', { type: 'button', onclick: () => route() }, 'Refresh'));
+  const preview = h('details', { className: 'style-preview', open: window.innerWidth > 860 },
+    h('summary', {}, 'Style preview'), h('small', { className: 'hint' }, 'Uses sample data. Click the slide to read it full size.'), big, strip);
 
-  view.replaceChildren(h('div', { className: 'home' }, form, recent));
-  paint();
+  view.replaceChildren(h('div', { className: 'home' },
+    h('div', {},
+      h('h1', {}, 'Create a presentation'),
+      hosted ? h('p', { className: 'notice' }, 'Playground: your content stays in this browser. Nothing is uploaded, and decks are saved only on this device.') : null,
+      form),
+    preview));
+  paintMethod();
+  preview.addEventListener('toggle', () => { if (preview.open) look(); });
   await look();
 }
 
-/* ---------- Connect your AI ---------- */
+/* ---------- Recent decks ---------- */
+
+async function recent() {
+  const decks = await api('GET', 'decks');
+  view.replaceChildren(h('div', { className: 'page' },
+    h('h1', {}, 'Recent decks'),
+    decks.length ? h('ul', { className: 'decks' }, decks.map((d) => h('li', {},
+      h('a', { href: `#deck/${d.id}` }, d.title), h('small', {}, `${d.slides} slides`), h('small', {}, new Date(d.updatedAt).toLocaleString()),
+      button('Delete', guard(async () => {
+        if (!confirm(`Delete "${d.title}"? This cannot be undone.`)) return;
+        await api('DELETE', `decks/${d.id}`);
+        await route();
+      })))))
+      : h('p', {}, 'No decks yet. ', h('a', { href: '#home' }, 'Create one.')),
+    button('Refresh', () => route())));
+}
+
+/* ---------- Connectors ---------- */
+
+const PROMPT = 'Use Vizz to turn this quarterly report into an Advisory brief with an executive summary, regional performance exhibits, and source notes.';
+const MANUAL = 'claude mcp add --scope user vizz -- node "$PWD/bin/mcp.js"\ncodex mcp add vizz -- node "$PWD/bin/mcp.js"';
 
 async function connectScreen() {
-  view.replaceChildren(h('div', { className: 'connect' }, h('p', {}, 'Checking your AI tools…')));
-  const state = await api('GET', 'connect');
-  const card = (tool, title, signIn) => {
-    const { installed, connected } = state[tool];
-    const button = h('button', { type: 'button', className: 'primary', disabled: !installed || connected, onclick: guard(async () => {
-      button.disabled = true;
-      await api('POST', 'connect', { tool });
-      await connectScreen();
-      say(`${title} is connected`);
-    }) }, connected ? 'Connected' : 'Connect');
-    return h('section', { className: 'tool' }, h('h2', {}, title),
-      h('p', {}, !installed ? 'Not installed on this computer.' : connected ? 'Connected. Ask it: "Design a board deck in Vizz from this content."' : 'Installed. Click Connect to let it build decks here.'),
-      h('ol', {}, h('li', {}, 'Click Connect. This adds Vizz to the tool\'s MCP settings.'), h('li', {}, signIn), h('li', {}, 'Ask it for a deck. It appears under Recent decks.')),
-      button);
-  };
-  view.replaceChildren(h('div', { className: 'connect' },
-    h('h1', {}, 'Use your own AI plan'),
-    h('p', {}, 'You sign in inside the official tool, so your subscription is used there. Vizz never asks for, sees or stores your sign-in.'),
-    card('claude', 'Claude Code (Claude subscription)', 'In a terminal run "claude", then type /login and sign in with your Claude account.'),
-    card('codex', 'Codex (ChatGPT plan)', 'In a terminal run "codex login" and sign in with your ChatGPT account.'),
-    h('section', { className: 'tool' }, h('h2', {}, 'API key or local model'),
-      h('p', {}, 'On the New deck screen choose "API key or local model", or "AI agent team".'),
-      h('a', { href: '#home' }, 'Go to New deck')),
-    h('p', { className: 'hint' }, 'Why is there no "Sign in with Claude" button here? Anthropic does not permit other apps to offer Claude.ai sign-in or to send requests through a Claude plan.')));
+  const page = h('div', { className: 'page' }, h('h1', {}, 'Connectors'),
+    h('p', {}, 'Let your own AI tool build decks. You sign in inside that tool, so your plan is used there. Vizz never asks for, sees or stores your sign-in.'));
+  view.replaceChildren(page);
+  const clients = [['claude', 'Claude Code', 'Sign in: run "claude", then type /login.'], ['codex', 'Codex', 'Sign in: run "codex login" with your ChatGPT account.']];
+  let state = null;
+  if (!hosted) {
+    say('Checking your AI tools…');
+    state = await api('GET', 'connect');
+    say('');
+  }
+  page.append(h('table', { className: 'clients' }, h('tbody', {}, clients.map(([tool, name, signIn]) => {
+    const found = state?.[tool];
+    const label = !state ? 'Set up on your computer' : !found.installed ? 'Not installed' : found.connected ? 'Connected' : 'Not connected';
+    const action = state && found.installed && !found.connected
+      ? button('Connect', guard(async () => {
+        await api('POST', 'connect', { tool });
+        await connectScreen();
+        say(`${name} is connected`);
+      }), { className: 'primary' })
+      : h('a', { href: 'https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence#connect-from-the-terminal', target: '_blank', rel: 'noopener' }, 'View setup');
+    return h('tr', {}, h('th', {}, name, h('small', {}, signIn)), h('td', {}, label), h('td', {}, action));
+  }))));
+  page.append(
+    h('h2', {}, 'Manual setup for any MCP client'),
+    h('p', {}, hosted ? 'First run Vizz on your computer, then from its folder:' : 'From the Vizz folder, or run "npm run connect" for a settings snippet:'),
+    ...(hosted ? [copyable('git clone https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence.git\ncd vizz-ppt-intelligence\nnpm install\nnpm start')] : []),
+    copyable(MANUAL),
+    h('h2', {}, 'Then ask'), copyable(PROMPT),
+    h('p', { className: 'hint' }, 'There is no "Sign in with Claude" button because Anthropic does not permit other apps to offer Claude.ai sign-in or to send requests through a Claude plan.'));
 }
 
 /* ---------- Brand templates ---------- */
@@ -241,7 +303,7 @@ async function brand() {
   const style = h('select', {}, option('rule', 'Thin rule under title'), option('bar', 'Accent bar beside title'), option('band', 'Solid title band'), option('plain', 'Minimal'));
   const labels = { primary: 'Main color', accent: 'Accent', background: 'Background', surface: 'Panels', text: 'Text', muted: 'Secondary text' };
   const colors = Object.fromEntries(Object.keys(labels).map((k) => [k, h('input', { type: 'color', value: templates[0].colors[k].toLowerCase() })]));
-  const fonts = ['Calibri', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Segoe UI'];
+  const fonts = ['Arial', 'Calibri', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Segoe UI'];
   const headingFont = h('select', {}, fonts.map((f) => option(f, f)));
   const bodyFont = h('select', {}, fonts.map((f) => option(f, f)));
   const footer = h('input', { type: 'text', maxLength: 80 });
@@ -255,7 +317,7 @@ async function brand() {
     clearTimeout(timer);
     timer = setTimeout(guard(async () => {
       const deck = await api('POST', 'preview', { template: draft() });
-      preview.replaceChildren(...deck.slides.map((s) => renderSlide(s, 480)));
+      preview.replaceChildren(...deck.slides.map((s) => h('button', { type: 'button', className: 'big', 'aria-label': 'Enlarge slide', onclick: () => inspect(s) }, renderSlide(s, Math.min(480, window.innerWidth - 60)))));
     }), 150);
   };
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg', onchange: guard(async () => {
@@ -289,23 +351,22 @@ async function brand() {
     await brand();
     say(`Saved "${saved.name}". Pick it on the New deck screen.`);
   }) },
-  h('h2', {}, 'Make your brand template'),
-  field('Name', name), field('Layout style', style),
+  h('h1', {}, 'Brand templates'),
+  field('Name', name), field('Logo', file, 'PNG or JPG under 1 MB'),
   h('div', { className: 'swatches' }, Object.entries(colors).map(([k, input]) => field(labels[k], input))),
-  field('Heading font', headingFont), field('Body font', bodyFont), field('Footer text', footer), field('Logo', file, 'PNG or JPG under 1 MB'),
-  h('button', { type: 'submit', className: 'primary' }, 'Save template'));
+  field('Layout style', style), field('Heading font', headingFont), field('Body font', bodyFont), field('Footer text', footer),
+  h('button', { type: 'submit', className: 'primary' }, 'Save template'),
+  h('h2', {}, 'Your templates'),
+  mine.length ? h('ul', { className: 'decks' }, mine.map((t) => h('li', {}, h('span', {}, t.name),
+    button('Edit', () => load(t)),
+    button('Delete', guard(async () => {
+      if (!confirm(`Delete template "${t.name}"? Existing decks keep their look.`)) return;
+      await api('DELETE', `templates/${t.id}`);
+      await brand();
+    })))))
+    : h('p', {}, 'None yet.'));
 
-  view.replaceChildren(h('div', { className: 'brand' }, form,
-    h('div', {}, h('h2', {}, 'Preview'), preview,
-      h('h2', {}, 'Your templates'),
-      mine.length ? h('ul', { className: 'decks' }, mine.map((t) => h('li', {}, h('span', {}, t.name),
-        h('button', { type: 'button', onclick: () => load(t) }, 'Edit'),
-        h('button', { type: 'button', onclick: guard(async () => {
-          if (!confirm(`Delete template "${t.name}"? Existing decks keep their look.`)) return;
-          await api('DELETE', `templates/${t.id}`);
-          await brand();
-        }) }, 'Delete'))))
-        : h('p', {}, 'None yet.'))));
+  view.replaceChildren(h('div', { className: 'brand' }, form, h('div', {}, h('h2', {}, 'Live preview'), preview)));
   refresh();
 }
 
@@ -322,13 +383,15 @@ async function editor(id) {
   let saving = null;
   let timer;
   let scale = 70;
+  let zoom = 1; // 1 fits the slide to the screen
 
   const rail = h('ol', { className: 'rail' });
   const stage = h('div', { className: 'stage', tabIndex: 0 });
   const props = h('aside', { className: 'props' });
+  const saveState = h('span', { className: 'save-state', role: 'status' }, 'Saved');
   const title = h('input', { type: 'text', className: 'title', value: deck.title, 'aria-label': 'Deck title', onchange: () => change(() => { deck.title = title.value; }) });
-  const undoButton = h('button', { type: 'button', onclick: () => step(undo, redo) }, 'Undo');
-  const redoButton = h('button', { type: 'button', onclick: () => step(redo, undo) }, 'Redo');
+  const undoButton = button('Undo', () => step(undo, redo));
+  const redoButton = button('Redo', () => step(redo, undo));
 
   const slide = () => deck.slides[current];
   const element = () => slide().elements[selected];
@@ -344,8 +407,9 @@ async function editor(id) {
         const result = await api('PUT', `decks/${id}`, deck);
         deck.revision = result.revision;
         savedAt = sending;
-        if (savedAt === dirty) say('Saved');
+        if (savedAt === dirty) saveState.textContent = 'Saved';
       } catch (e) {
+        saveState.textContent = 'Not saved';
         say(e.status === 409 ? 'Changed elsewhere (by your AI or another tab). Reload the page to get the latest.' : `Not saved: ${e.message}`, true);
         throw e;
       }
@@ -355,7 +419,7 @@ async function editor(id) {
 
   function touched() {
     dirty++;
-    say('Saving…');
+    saveState.textContent = 'Saving…';
     clearTimeout(timer);
     timer = setTimeout(() => save().catch(() => {}), 700);
   }
@@ -436,8 +500,16 @@ async function editor(id) {
     area.focus();
   }
 
+  const zoomLabel = h('span', { className: 'zoom-label' }, 'Fit');
+  function setZoom(value) {
+    zoom = clamp(value, 0.5, 3);
+    zoomLabel.textContent = zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`;
+    drawStage();
+  }
+
   function drawStage() {
-    scale = Math.max(30, Math.min((stage.clientWidth - 32) / PAGE.w, (stage.clientHeight - 32) / PAGE.h));
+    const fit = Math.max(24, Math.min((stage.clientWidth - 32) / PAGE.w, (stage.clientHeight - 32) / PAGE.h));
+    scale = fit * zoom;
     const page = h('div', { className: 'slide', style: { width: `${PAGE.w * scale}px`, height: `${PAGE.h * scale}px`, background: slide().background },
       onpointerdown: () => { selected = -1; draw(); } });
     slide().elements.forEach((e, i) => {
@@ -453,8 +525,6 @@ async function editor(id) {
     }
     stage.replaceChildren(page);
   }
-
-  const slideAction = (label, run, disabled) => h('button', { type: 'button', disabled, onclick: () => change(run) }, label);
 
   function drawRail() {
     rail.replaceChildren(...deck.slides.map((s, i) => h('li', {}, h('button', { type: 'button', className: 'thumb', 'aria-current': String(i === current), 'aria-label': `Slide ${i + 1}`, onclick: () => { current = i; selected = -1; draw(); } }, renderSlide(s, 150)), h('small', {}, String(i + 1)))));
@@ -485,7 +555,7 @@ async function editor(id) {
         const cols = Math.max(0, ...rows.map((r) => r.length));
         if (rows.length) e.rows = rows.map((r) => Array.from({ length: cols }, (_, k) => r[k] ?? ''));
       }) });
-      return field('Cells (one row per line, split with |)', area);
+      return field('Edit data (one row per line, split with |)', area);
     }
     const area = h('textarea', { rows: 8, value: toLines([['', ...e.categories], ...e.series.map((s) => [s.name, ...s.values])]), onchange: () => {
       const [head, ...rows] = fromLines(area.value);
@@ -494,7 +564,7 @@ async function editor(id) {
       if (!categories.length || !series.length || series.some((s) => s.values.some((v) => !Number.isFinite(v)))) return say('Chart data needs a header row of categories, then numbers.', true);
       change(() => Object.assign(e, { categories, series }));
     } });
-    return field('Data (first row: categories; then name | numbers)', area);
+    return field('Edit data (first row: categories; then name | numbers)', area);
   }
 
   function drawProps() {
@@ -506,22 +576,23 @@ async function editor(id) {
         h('p', { className: 'hint' }, 'Click an item to change it. Drag to move, drag the corner to resize, double-click text to edit.'));
     }
     const parts = [h('h3', {}, { text: 'Text', rect: 'Box', ellipse: 'Circle', roundRect: 'Rounded box', chevron: 'Arrow step', icon: 'Icon', image: 'Image', table: 'Table', chart: 'Chart' }[e.type])];
+    if (e.type === 'chart' || e.type === 'table') parts.push(dataEditor(e));
     if (e.type === 'text') {
       parts.push(control('Size', 'size', 'number', { min: 6, max: 120 }), control('Color', 'color', 'color'), control('Font', 'font', 'text'),
         control('Bold', 'bold', 'checkbox'), control('Italic', 'italic', 'checkbox'), control('Bullets', 'bullets', 'checkbox'),
         control('Align', 'align', 'select', { choices: ['left', 'center', 'right'] }), control('Vertical', 'valign', 'select', { choices: ['top', 'middle', 'bottom'] }),
-        h('button', { type: 'button', onclick: () => editText(selected) }, 'Edit text'));
+        button('Edit text', () => editText(selected)));
     }
     if (e.type === 'icon') parts.push(control('Icon', 'name', 'select', { choices: Object.keys(ICONS) }));
     if ('fill' in e) parts.push(control('Fill', 'fill', 'color'));
-    if (e.type === 'chart') parts.push(control('Chart type', 'chartType', 'select', { choices: ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'doughnut'] }), dataEditor(e));
-    if (e.type === 'table') parts.push(control('Size', 'size', 'number', { min: 6, max: 40 }), control('Header color', 'headerFill', 'color'), dataEditor(e));
+    if (e.type === 'chart') parts.push(control('Chart type', 'chartType', 'select', { choices: ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'doughnut'] }));
+    if (e.type === 'table') parts.push(control('Size', 'size', 'number', { min: 6, max: 40 }), control('Header color', 'headerFill', 'color'));
     const reorder = (to) => change(() => { const [item] = slide().elements.splice(selected, 1); selected = to === 'front' ? slide().elements.push(item) - 1 : (slide().elements.unshift(item), 0); });
     parts.push(h('div', { className: 'row' },
-      h('button', { type: 'button', onclick: () => reorder('front') }, 'To front'),
-      h('button', { type: 'button', onclick: () => reorder('back') }, 'To back'),
-      h('button', { type: 'button', onclick: () => change(() => { slide().elements.push({ ...structuredClone(e), x: clamp(e.x + 0.2, 0, PAGE.w - e.w), y: clamp(e.y + 0.2, 0, PAGE.h - e.h) }); selected = slide().elements.length - 1; }) }, 'Duplicate'),
-      h('button', { type: 'button', onclick: remove }, 'Delete')));
+      button('To front', () => reorder('front')),
+      button('To back', () => reorder('back')),
+      button('Duplicate', () => change(() => { slide().elements.push({ ...structuredClone(e), x: clamp(e.x + 0.2, 0, PAGE.w - e.w), y: clamp(e.y + 0.2, 0, PAGE.h - e.h) }); selected = slide().elements.length - 1; })),
+      button('Delete', remove)));
     props.replaceChildren(...parts);
   }
 
@@ -535,9 +606,9 @@ async function editor(id) {
 
   const textColor = () => {
     const n = parseInt(slide().background.slice(1), 16);
-    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128 ? '#FFFFFF' : '#111111';
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128 ? '#FFFFFF' : '#232228';
   };
-  const newBox = (type, w, h_) => ({ type, x: (PAGE.w - w) / 2, y: (PAGE.h - h_) / 2, w, h: h_, fill: '#C9D6EA' });
+  const newBox = (type, w, height) => ({ type, x: (PAGE.w - w) / 2, y: (PAGE.h - height) / 2, w, h: height, fill: '#DED5D6' });
 
   const picture = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif', hidden: true, onchange: guard(async () => {
     const f = picture.files[0];
@@ -553,20 +624,22 @@ async function editor(id) {
     picture.value = '';
   }) });
 
-  const railActions = h('div', { className: 'row' });
-  function drawRailActions() {
-    railActions.replaceChildren(
-      slideAction('Add', () => { deck.slides.splice(current + 1, 0, { background: '#FFFFFF', notes: '', elements: [] }); current++; selected = -1; }),
-      slideAction('Copy', () => { deck.slides.splice(current + 1, 0, structuredClone(slide())); current++; selected = -1; }),
-      slideAction('Up', () => move(current - 1), current === 0),
-      slideAction('Down', () => move(current + 1), current === deck.slides.length - 1),
-      slideAction('Delete', () => { deck.slides.splice(current, 1); current = Math.max(0, current - 1); selected = -1; }, deck.slides.length === 1));
+  /** Slide actions live in one compact menu under the slide list. */
+  const menu = h('details', { className: 'menu' });
+  function drawMenu() {
+    const item = (label, run, disabled) => button(label, () => { menu.open = false; change(run); }, { disabled });
+    menu.replaceChildren(h('summary', {}, 'Slide actions'), h('div', {},
+      item('Add slide', () => { deck.slides.splice(current + 1, 0, { background: '#FFFFFF', notes: '', elements: [] }); current++; selected = -1; }),
+      item('Duplicate slide', () => { deck.slides.splice(current + 1, 0, structuredClone(slide())); current++; selected = -1; }),
+      item('Move up', () => move(current - 1), current === 0),
+      item('Move down', () => move(current + 1), current === deck.slides.length - 1),
+      item('Delete slide', () => { deck.slides.splice(current, 1); current = Math.max(0, current - 1); selected = -1; }, deck.slides.length === 1)));
   }
 
   function draw() {
     drawStage();
     drawRail();
-    drawRailActions();
+    drawMenu();
     drawProps();
     undoButton.disabled = !undo.length;
     redoButton.disabled = !redo.length;
@@ -587,18 +660,30 @@ async function editor(id) {
     }
   });
 
-  const toolbar = h('div', { className: 'toolbar' }, title, undoButton, redoButton,
-    h('button', { type: 'button', onclick: () => add({ type: 'text', x: 4, y: 3.2, w: 5.3, h: 1, text: 'New text', size: 24, color: textColor(), font: 'Calibri', bold: false, italic: false, bullets: false, align: 'left', valign: 'top' }) }, '+ Text'),
-    h('button', { type: 'button', onclick: () => add(newBox('rect', 3, 2)) }, '+ Box'),
-    h('button', { type: 'button', onclick: () => add(newBox('ellipse', 2, 2)) }, '+ Circle'),
-    h('button', { type: 'button', onclick: () => add({ type: 'icon', name: 'star', x: 6.2, y: 3.3, w: 0.9, h: 0.9, fill: '#2457D6' }) }, '+ Icon'),
-    h('button', { type: 'button', onclick: () => picture.click() }, '+ Image'), picture,
-    h('button', { type: 'button', className: 'primary', onclick: guard(async () => {
-      await save();
-      location.assign(`/api/decks/${id}/pptx`);
-    }) }, 'Download PowerPoint'));
+  const root = h('div', { className: 'editor' });
+  /** On small screens the side panels open as drawers over the canvas. */
+  const drawer = (name) => () => { root.dataset.drawer = root.dataset.drawer === name ? '' : name; };
 
-  view.replaceChildren(h('div', { className: 'editor' }, toolbar, h('div', { className: 'left' }, rail, railActions), stage, props));
+  const toolbar = h('div', { className: 'toolbar' }, title, saveState, undoButton, redoButton,
+    button('+ Text', () => add({ type: 'text', x: 4, y: 3.2, w: 5.3, h: 1, text: 'New text', size: 24, color: textColor(), font: 'Arial', bold: false, italic: false, bullets: false, align: 'left', valign: 'top' })),
+    button('+ Box', () => add(newBox('rect', 3, 2))),
+    button('+ Circle', () => add(newBox('ellipse', 2, 2))),
+    button('+ Icon', () => add({ type: 'icon', name: 'star', x: 6.2, y: 3.3, w: 0.9, h: 0.9, fill: '#A83F52' })),
+    button('+ Image', () => picture.click()), picture,
+    button('Slides', drawer('slides'), { className: 'drawer-toggle' }),
+    button('Properties', drawer('props'), { className: 'drawer-toggle' }),
+    button('Download PowerPoint', guard(async () => {
+      await save();
+      await download(id);
+    }), { className: 'primary download' }));
+
+  const zoomBar = h('div', { className: 'zoom-bar' },
+    button('−', () => setZoom(zoom - 0.25), { 'aria-label': 'Zoom out' }), zoomLabel,
+    button('+', () => setZoom(zoom + 0.25), { 'aria-label': 'Zoom in' }),
+    button('Fit to screen', () => setZoom(1)));
+
+  root.append(toolbar, h('div', { className: 'left' }, rail, menu), h('div', { className: 'canvas' }, stage, zoomBar), props);
+  view.replaceChildren(root);
 
   // Pick up changes made by the user's AI while this tab was in the background.
   const onFocus = guard(async () => {
@@ -632,7 +717,9 @@ const route = guard(async () => {
   say('');
   const [screen, id] = location.hash.slice(1).split('/');
   document.body.dataset.screen = screen || 'home';
+  for (const link of document.querySelectorAll('.top nav a')) link.toggleAttribute('data-active', link.getAttribute('href') === `#${screen || 'home'}`);
   if (screen === 'deck' && id) await editor(id);
+  else if (screen === 'decks') await recent();
   else if (screen === 'brand') await brand();
   else if (screen === 'connect') await connectScreen();
   else await home();

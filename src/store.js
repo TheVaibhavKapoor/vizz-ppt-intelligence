@@ -1,11 +1,12 @@
 import { mkdir, readFile, writeFile, rename, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { httpError } from './errors.js';
 import { randomBytes } from 'node:crypto';
 import { validateDeck } from './schema.js';
 import { TEMPLATES, validateTemplate } from './templates.js';
 import { templateFromId } from './styles.js';
 
-export const httpError = (status, message) => Object.assign(new Error(message), { status });
+export { httpError };
 
 const DECK_ID = /^d-[a-f0-9]{12}$/;
 const TEMPLATE_ID = /^custom-[a-z0-9-]+$/;

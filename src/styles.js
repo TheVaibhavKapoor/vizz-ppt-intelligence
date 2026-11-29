@@ -5,7 +5,7 @@
 // (see docs/STYLES.md). They are original designs and are not any firm's template.
 import { color as hex } from './schema.js';
 import { mix } from './colors.js';
-import { httpError } from './store.js';
+import { httpError } from './errors.js';
 
 const palette = (id, name, primary, accent, text = '#1A1F2B', surface) => ({
   id, name,
@@ -147,4 +147,12 @@ export function applyStyle(spec, deckStyle) {
   }
 
   return { ...spec, slides: slides.slice(0, 60).map(({ topic, ...s }) => s) };
+}
+
+/** What the style and color pickers need. */
+export function describeStyles() {
+  return {
+    palettes: PALETTES.map(({ id, name, colors }) => ({ id, name, primary: colors.primary, accent: colors.accent })),
+    styles: DECK_STYLES.map(({ id, group, name, description }) => ({ id, group, name, description })),
+  };
 }

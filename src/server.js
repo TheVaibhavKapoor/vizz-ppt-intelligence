@@ -11,7 +11,8 @@ import { generateSpec, findCommand } from './ai.js';
 import { fileName } from './mcp.js';
 import { httpError } from './store.js';
 import { localStatus } from './local.js';
-import { PALETTES, DECK_STYLES } from './styles.js';
+import { describeStyles } from './styles.js';
+import { SAMPLE } from './sample.js';
 import { chooseTemplate, buildDeck } from './choose.js';
 import { connect, connectStatus } from './connect.js';
 
@@ -21,29 +22,18 @@ const STATIC = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/render.js': ['render.js', 'text/javascript; charset=utf-8'],
   '/icons.js': ['icons.js', 'text/javascript; charset=utf-8'],
+  '/api.js': ['api.js', 'text/javascript; charset=utf-8'],
+  '/sample.md': ['../examples/advisory-brief.md', 'text/markdown; charset=utf-8'],
+  '/welcome': ['landing.html', 'text/html; charset=utf-8'],
+  '/landing.css': ['landing.css', 'text/css; charset=utf-8'],
+  '/landing.js': ['landing.js', 'text/javascript; charset=utf-8'],
+  '/vizz-sample-deck.pptx': ['../docs/demos/vizz-sample-deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  ...Object.fromEntries(['cover', 'summary', 'exhibit', 'mekko', 'trend', 'priorities'].map((n) => [`/img/${n}.png`, [`../docs/screenshots/demo-${n}.png`, 'image/png']])),
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/favicon.png': ['../assets/favicon.png', 'image/png'],
 };
 const MAX_BODY = 25 * 1024 * 1024;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
-
-const SAMPLE = {
-  title: 'Distribution performance review',
-  slides: [
-    { type: 'title', title: 'Distribution performance review', subtitle: 'Regional service levels and cost to serve' },
-    {
-      type: 'exhibit',
-      title: 'On-time delivery rose most in the East, up 10 points',
-      kicker: 'Regional service levels',
-      source: 'Illustrative operations data',
-      panels: [
-        { kind: 'dumbbell', title: 'On-time delivery by region', labels: ['East', 'North', 'West'], before: [82, 89, 92], after: [92, 94, 95], unit: '%' },
-        { kind: 'databars', title: 'Latest operating metrics', rows: [['Region', 'On time', 'Cost per order'], ['East', '92%', '$4.90'], ['North', '94%', '$4.30'], ['West', '95%', '$4.10']] },
-      ],
-      insights: ['All three regions improved on-time delivery.', 'East still had the highest cost per order at $4.90.'],
-    },
-  ],
-};
 
 async function readBody(req) {
   const chunks = [];
@@ -76,12 +66,7 @@ export function createServer({ store, generate = generateSpec }) {
       if (body.template) return compileDeck(validateSpec(SAMPLE), validateTemplate(body.template));
       return buildDeck(store, SAMPLE, body);
     }
-    if (resource === 'styles' && method === 'GET') {
-      return {
-        palettes: PALETTES.map(({ id, name, colors }) => ({ id, name, primary: colors.primary, accent: colors.accent })),
-        styles: DECK_STYLES.map(({ id, group, name, description }) => ({ id, group, name, description })),
-      };
-    }
+    if (resource === 'styles' && method === 'GET') return describeStyles();
     if (resource === 'connect') {
       if (method === 'GET') return connectStatus();
       if (method === 'POST') return connect(String(body.tool ?? ''));

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vizz PPT Intelligence — turn your content into an editable PowerPoint</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="landing.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="#top"><img src="favicon.png" alt="" width="28" height="28"> Vizz PPT Intelligence</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#sample">Sample deck</a>
+      <a href="#connectors">Connectors</a>
+      <a href="https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence">GitHub</a>
+      <a class="button" href="./" data-workspace>Launch workspace</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div>
+        <h1>Turn your content into an editable PowerPoint</h1>
+        <p>Paste notes, upload a report, or add spreadsheet data. Choose a style and Vizz builds the full deck, with charts and findings based on your source material.</p>
+        <p class="actions"><a class="button" href="./" data-workspace>Launch workspace</a> <a class="button quiet" href="#sample">View sample deck</a></p>
+      </div>
+      <button type="button" class="shot" data-full="img/exhibit.png"><img src="img/exhibit.png" alt="Slide headlined: East improved on-time delivery by 10 percentage points, with a detail table, before-and-after chart, bar chart and findings column" width="1600" height="900"></button>
+    </section>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><span>01</span><h3>Add content</h3><p>Paste text or spreadsheet rows, or upload Markdown, CSV or Word.</p></li>
+        <li><span>02</span><h3>Choose a style</h3><p>Pick a presentation style, then a palette or your own brand.</p></li>
+        <li><span>03</span><h3>Generate</h3><p>Vizz arranges the slides, draws the exhibits and works out findings from your figures.</p></li>
+        <li><span>04</span><h3>Edit and export</h3><p>Refine slides in the browser, then download the PowerPoint.</p></li>
+      </ol>
+    </section>
+
+    <section id="sample">
+      <h2>One sample, from source to slides</h2>
+      <p>Every picture below was exported by PowerPoint from the sample deck. All figures are illustrative.</p>
+      <div class="gallery">
+        <figure><button type="button" class="shot" data-full="img/summary.png"><img src="img/summary.png" alt="Executive summary slide" loading="lazy" width="1600" height="900"></button><figcaption>Executive summary</figcaption></figure>
+        <figure><button type="button" class="shot" data-full="img/exhibit.png"><img src="img/exhibit.png" alt="Dense service-level exhibit" loading="lazy" width="1600" height="900"></button><figcaption>Dense exhibit</figcaption></figure>
+        <figure><button type="button" class="shot" data-full="img/mekko.png"><img src="img/mekko.png" alt="Revenue table and mix chart" loading="lazy" width="1600" height="900"></button><figcaption>Size and mix</figcaption></figure>
+        <figure><button type="button" class="shot" data-full="img/trend.png"><img src="img/trend.png" alt="Quarterly order trend slide" loading="lazy" width="1600" height="900"></button><figcaption>Trend</figcaption></figure>
+        <figure><button type="button" class="shot" data-full="img/priorities.png"><img src="img/priorities.png" alt="Operating priorities slide" loading="lazy" width="1600" height="900"></button><figcaption>Priorities</figcaption></figure>
+        <figure><button type="button" class="shot" data-full="img/cover.png"><img src="img/cover.png" alt="Cover slide" loading="lazy" width="1600" height="900"></button><figcaption>Cover</figcaption></figure>
+      </div>
+      <p class="actions"><a class="button" href="vizz-sample-deck.pptx" download>Download sample PowerPoint</a> <a class="button quiet" href="sample.md">View source material</a></p>
+    </section>
+
+    <section>
+      <h2>What the sample shows</h2>
+      <div class="features">
+        <article><div class="crop findings" role="img" aria-label="Findings column"></div><h3>Findings from your data</h3><p>Highest, lowest, gaps and changes, worked out from the figures you provide.</p></article>
+        <article><div class="crop multiple" role="img" aria-label="Several exhibits on one slide"></div><h3>Multiple exhibits on one slide</h3><p>A table, a before-and-after chart and a bar chart sit beside the takeaway, with the source below.</p></article>
+        <article><div class="crop editable" role="img" aria-label="Chart that remains editable"></div><h3>Editable PowerPoint output</h3><p>Text, shapes, tables and charts stay editable in PowerPoint.</p></article>
+      </div>
+    </section>
+
+    <section id="connectors">
+      <h2>Connectors</h2>
+      <p>Use your own AI tool to build decks. You sign in inside that tool; Vizz never handles your sign-in. Connectors need Vizz running on your computer.</p>
+      <table>
+        <tbody>
+          <tr><th>Claude Code</th><td>Use your Claude subscription</td><td><a href="./#connect" data-workspace>View setup</a></td></tr>
+          <tr><th>Codex</th><td>Use your ChatGPT plan</td><td><a href="./#connect" data-workspace>View setup</a></td></tr>
+          <tr><th>Other MCP clients</th><td>Where they support local MCP servers</td><td><a href="https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence#connect-from-the-terminal">Manual setup</a></td></tr>
+        </tbody>
+      </table>
+      <p>Example request:</p>
+      <div class="copy"><code id="prompt">Use Vizz to turn this quarterly report into an Advisory brief with an executive summary, regional performance exhibits, and source notes.</code><button type="button" id="copy">Copy</button></div>
+    </section>
+
+    <section class="closing">
+      <h2>Try it with your own material</h2>
+      <p>The online workspace builds decks inside your browser. Your content is not uploaded.</p>
+      <p class="actions"><a class="button" href="./" data-workspace>Launch workspace</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence">GitHub</a>
+    <a href="https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence#quick-start">Installation</a>
+    <a href="./#connect" data-workspace>Connector setup</a>
+    <a href="https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence/blob/main/LICENSE">MIT license</a>
+  </footer>
+  <script type="module" src="landing.js"></script>
+</body>
+</html>

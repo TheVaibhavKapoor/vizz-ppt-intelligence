@@ -91,7 +91,7 @@ function addElement(pptx, slide, e) {
 }
 
 /** Builds a .pptx buffer made of native, editable PowerPoint objects. */
-export async function exportPptx(raw) {
+export async function exportPptx(raw, outputType = 'nodebuffer') {
   const deck = validateDeck(raw);
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: 'WIDE', width: PAGE.w, height: PAGE.h });
@@ -103,5 +103,5 @@ export async function exportPptx(raw) {
     for (const e of s.elements) addElement(pptx, slide, e);
     if (s.notes) slide.addNotes(s.notes);
   }
-  return pptx.write({ outputType: 'nodebuffer' });
+  return pptx.write({ outputType });
 }
