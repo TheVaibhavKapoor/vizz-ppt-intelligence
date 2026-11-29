@@ -11,7 +11,7 @@ import { generateSpec, findCommand } from './ai.js';
 import { fileName } from './mcp.js';
 import { httpError } from './store.js';
 import { localStatus } from './local.js';
-import { PALETTES, DECK_STYLES, applyStyle } from './styles.js';
+import { PALETTES, DECK_STYLES } from './styles.js';
 import { chooseTemplate, buildDeck } from './choose.js';
 import { connect, connectStatus } from './connect.js';
 
@@ -28,10 +28,20 @@ const MAX_BODY = 25 * 1024 * 1024;
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 const SAMPLE = {
-  title: 'Template preview',
+  title: 'Distribution performance review',
   slides: [
-    { type: 'title', title: 'Your headline goes here', subtitle: 'Subtitle and date' },
-    { type: 'chart', title: 'Revenue grew in every quarter', categories: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Revenue', values: [12, 15, 19, 26] }], takeaway: 'Momentum is building' },
+    { type: 'title', title: 'Distribution performance review', subtitle: 'Regional service levels and cost to serve' },
+    {
+      type: 'exhibit',
+      title: 'On-time delivery rose most in the East, up 10 points',
+      kicker: 'Regional service levels',
+      source: 'Illustrative operations data',
+      panels: [
+        { kind: 'dumbbell', title: 'On-time delivery by region', labels: ['East', 'North', 'West'], before: [82, 89, 92], after: [92, 94, 95], unit: '%' },
+        { kind: 'databars', title: 'Latest operating metrics', rows: [['Region', 'On time', 'Cost per order'], ['East', '92%', '$4.90'], ['North', '94%', '$4.30'], ['West', '95%', '$4.10']] },
+      ],
+      insights: ['All three regions improved on-time delivery.', 'East still had the highest cost per order at $4.90.'],
+    },
   ],
 };
 
@@ -63,9 +73,8 @@ export function createServer({ store, generate = generateSpec }) {
       if (method === 'DELETE' && id) { await store.deleteTemplate(id); return {}; }
     }
     if (resource === 'preview' && method === 'POST') {
-      const template = body.template ? validateTemplate(body.template) : await chooseTemplate(store, body);
-      const sample = validateSpec(SAMPLE);
-      return compileDeck(body.deckStyle ? validateSpec(applyStyle(sample, body.deckStyle)) : sample, template);
+      if (body.template) return compileDeck(validateSpec(SAMPLE), validateTemplate(body.template));
+      return buildDeck(store, SAMPLE, body);
     }
     if (resource === 'styles' && method === 'GET') {
       return {

@@ -9,7 +9,7 @@ import { outlineFromText } from '../src/outline.js';
 import { composeSpec } from '../src/compose.js';
 import { tableInsights, shiftInsights, seriesInsights } from '../src/insights.js';
 import { compileDeck, PAGE } from '../src/compile.js';
-import { composeTemplate, DECK_STYLES } from '../src/styles.js';
+import { composeTemplate, DECK_STYLES, DEFAULT_STYLE, DEFAULT_PALETTE } from '../src/styles.js';
 import { exportPptx } from '../src/export.js';
 import { buildDeck } from '../src/choose.js';
 import { createStore } from '../src/store.js';
@@ -81,6 +81,8 @@ test('exhibit pages carry small native charts, shapes and icons', async () => {
   const zip = await JSZip.loadAsync(await exportPptx(deck));
   const xml = await zip.file(Object.keys(zip.files).find((n) => /ppt\/charts\/chart\d+\.xml$/.test(n))).async('string');
   assert.ok(Math.max(...[...xml.matchAll(/ sz="(\d+)"/g)].map((m) => Number(m[1]))) <= 1300);
+  const xmls = await Promise.all(Object.keys(zip.files).filter((n) => /ppt\/charts\/chart\d+\.xml$/.test(n)).map((n) => zip.file(n).async('string')));
+  assert.ok(xmls.some((source) => source.includes('<c:barChart>') && source.includes('<c:min val="0"/>')));
 });
 
 test('decks built by the app use exhibit pages by default', async (t) => {
@@ -90,7 +92,26 @@ test('decks built by the app use exhibit pages by default', async (t) => {
   for (const choice of [{}, { deckStyle: 'storyline', color: 'navy' }]) {
     const deck = await buildDeck(store, outlineFromText(content), choice);
     assert.ok(deck.slides.some((s) => s.elements.some((e) => e.type === 'text' && e.text === 'What it means')), JSON.stringify(choice));
+    if (!choice.deckStyle) {
+      assert.equal(deck.templateId, DEFAULT_STYLE + '--' + DEFAULT_PALETTE);
+      assert.equal(deck.slides[0].background, '#512636');
+      assert.ok(deck.slides.some((s) => s.elements.some((e) => e.type === 'text' && e.text === 'PLAN RESULTS')));
+    }
   }
+});
+
+test('the advisory layout keeps source credits and currency precision across exhibits', async () => {
+  const spec = outlineFromText([
+    '# Service review', '## Regional cost', '',
+    '| Region | Cost per order | On time |', '| --- | --- | --- |',
+    '| East | $4.90 | 92% |', '| North | $4.30 | 94% |', '| West | $4.10 | 95% |',
+    'Source: Illustrative operations data',
+  ].join('\n'));
+  const deck = await buildDeck({}, spec);
+  const contentSlides = deck.slides.slice(1, -1);
+  assert.ok(contentSlides.length >= 2);
+  assert.ok(contentSlides.every((s) => s.elements.some((e) => e.text === 'Source: Illustrative operations data')));
+  assert.ok(contentSlides.some((s) => s.elements.some((e) => e.text === '$4.90')));
 });
 
 test('an analyst agent adds grounded insights and invented ones are dropped', async () => {

@@ -27,7 +27,7 @@ export function fitSize(text, w, h, max, min) {
 
 function makers(tpl) {
   const c = tpl.colors;
-  const rect = (x, y, w, h, fill, type = 'rect') => ({ type, x, y, w, h, fill });
+  const rect = (x, y, w, h, fill, type = 'rect') => ({ type: tpl.look?.advisory && type === 'roundRect' ? 'rect' : type, x, y, w, h, fill });
   const icon = (name, x, y, size, fill = WHITE) => ({ type: 'icon', name, x, y, w: size, h: size, fill });
   return {
     rect,
@@ -45,7 +45,73 @@ function makers(tpl) {
   };
 }
 
+function advisoryHeader(tpl, s, m) {
+  const c = tpl.colors;
+  return [
+    m.rect(M, 0.32, 0.43, 0.045, c.accent),
+    ...(s.kicker ? [m.text(M + 0.52, 0.14, W - 0.52, 0.42, s.kicker.toUpperCase(), { max: 12, fine: true, bold: true, color: c.muted, valign: 'middle' })] : []),
+    m.text(M, 0.54, W, 0.88, s.title, { max: 28, min: 20, heading: true, bold: true, color: c.primary, valign: 'middle' }),
+    m.rect(M, 1.5, W, 0.02, mix(c.muted, 0.6)),
+  ];
+}
+
+function advisoryCover(tpl, s, m) {
+  const c = tpl.colors;
+  const light = s.type !== 'title';
+  const ink = light ? c.primary : WHITE;
+  const panel = light ? mix(c.primary, 0.92) : mix(c.primary, 0.1);
+  const rule = light ? c.accent : mix(c.accent, 0.45);
+  const rail = 9.28;
+  const edge = PAGE.w - M;
+  const width = rail - M - 0.38;
+  const titleBox = m.text(M, 1.65, width, 2.75, s.title, { max: 43, min: 24, heading: true, bold: true, color: ink, valign: 'bottom' });
+  const motif = [
+    [rail + 0.54, 2.05, 1.14, 0.24],
+    [rail + 1.13, 2.83, 1.73, 0.24],
+    [rail + 1.72, 3.61, 2.31, 0.24],
+  ];
+  const art = s.image && s.type === 'title'
+    ? [{ type: 'image', x: rail + 0.24, y: 2.1, w: edge - rail - 0.18, h: 2.45, data: s.image }]
+    : motif.map(([x, y, w, h], i) => m.rect(x - w / 2 + 0.5, y, w + 0.32, h, i === 2 ? rule : (light ? mix(c.primary, 0.25) : mix(c.primary, 0.61))));
+  return {
+    background: light ? c.background : c.primary,
+    elements: [
+      m.rect(rail, 0, PAGE.w - rail, PAGE.h, panel),
+      m.rect(M, 0.76, 0.78, 0.06, rule),
+      ...art,
+      ...(s.type === 'title' && !tpl.logo ? [m.text(M, 0.91, width, 0.42, 'VIZZ PPT INTELLIGENCE', { max: 12, fine: true, bold: true, color: WHITE })] : []),
+      ...(s.type === 'section' && s.number ? [m.text(M, 1.04, width, 0.48, String(s.number).padStart(2, '0'), { max: 16, bold: true, color: c.accent })] : []),
+      titleBox,
+      ...(s.subtitle ? [m.text(M, 4.62, width, 1.34, s.subtitle, { max: 18, min: 14, color: light ? c.muted : WHITE })] : []),
+    ],
+  };
+}
+
+function advisoryRows(s, { c, m, x, y, w, h }) {
+  const agenda = s.type === 'agenda';
+  const items = agenda ? s.items.map((title) => ({ title })) : s.type === 'process' ? s.steps : s.items;
+  const rowH = Math.min(1.28, h / items.length);
+  const lead = agenda ? 0.73 : Math.min(3.18, w / 3);
+  return items.flatMap(({ title, detail }, i) => {
+    const top = y + i * rowH;
+    const line = m.rect(x, top, w, 0.02, mix(c.muted, 0.72));
+    const number = s.type === 'process' ? `${i + 1 + (s.start ?? 0)}. ` : '';
+    if (agenda) return [
+      line,
+      m.text(x, top + 0.04, lead, rowH - 0.05, String(i + 1).padStart(2, '0'), { max: 16, bold: true, color: c.accent, valign: 'middle' }),
+      m.text(x + lead, top + 0.04, w - lead, rowH - 0.05, title, { max: 19, bold: true, valign: 'middle' }),
+    ];
+    if (!title || !detail) return [line, m.text(x, top + 0.05, w, rowH - 0.08, number + (title || detail), { max: 19, bold: !!title, color: title ? c.primary : c.text, valign: 'middle' })];
+    return [
+      line,
+      m.text(x, top + 0.05, lead - 0.12, rowH - 0.08, number + title, { max: 17, bold: true, color: c.primary, valign: 'middle' }),
+      m.text(x + lead, top + 0.05, w - lead, rowH - 0.08, detail, { max: 17, valign: 'middle' }),
+    ];
+  });
+}
+
 function header(tpl, s, m, index) {
+  if (tpl.look?.advisory) return advisoryHeader(tpl, s, m);
   const c = tpl.colors;
   const band = tpl.style === 'band';
   const icons = tpl.look?.icons !== false;
@@ -63,6 +129,7 @@ function header(tpl, s, m, index) {
 }
 
 function cover(tpl, s, m, index) {
+  if (tpl.look?.advisory) return advisoryCover(tpl, s, m);
   const c = tpl.colors;
   const dark = s.type !== 'section';
   const fg = dark ? WHITE : c.primary;
@@ -143,13 +210,22 @@ function body(tpl, s, m) {
   const series = tpl.look?.greyBars ? ['#B5B5B5', c.accent, '#6E6E6E', '#D4D4D4', '#8F8F8F', '#454545'] : chartColors(c);
   const bottom = banner ? 5.7 : TOP + BODY_H;
   if (banner) {
-    out.push(m.rect(M, 5.8, W, 0.9, c.primary, 'roundRect'));
-    out.push(...m.disc('bulb', M + 0.15, 5.95, 0.6, c.accent));
-    out.push(m.text(M + 0.95, 5.8, W - 1.15, 0.9, s.takeaway, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
+    if (tpl.look?.advisory) {
+      out.push(m.rect(M, 5.87, W, 0.83, c.surface), m.rect(M, 5.87, 0.055, 0.83, c.accent));
+      out.push(m.text(M + 0.17, 5.87, W - 0.3, 0.83, s.takeaway, { max: 17, bold: true, color: c.primary, valign: 'middle' }));
+    } else {
+      out.push(m.rect(M, 5.8, W, 0.9, c.primary, 'roundRect'));
+      out.push(...m.disc('bulb', M + 0.15, 5.95, 0.6, c.accent));
+      out.push(m.text(M + 0.95, 5.8, W - 1.15, 0.9, s.takeaway, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
+    }
   }
   if (s.type === 'exhibit') {
-    out.push(...exhibitPage(s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP, w: W, h: 5.0 }));
+    out.push(...exhibitPage(s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP, w: W, h: 5.0, advisory: tpl.look?.advisory }));
     return out.filter((e) => e.type !== 'text' || e.text);
+  }
+  if (tpl.look?.advisory && ['agenda', 'cards', 'process'].includes(s.type)) {
+    out.push(...advisoryRows(s, { c, m, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));
+    return out;
   }
   if (Object.hasOwn(visuals, s.type)) {
     out.push(...visuals[s.type](s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));
@@ -273,7 +349,9 @@ export function compileDeck(spec, tpl) {
     const isCover = ['title', 'section', 'closing'].includes(s.type);
     const page = isCover ? cover(tpl, s, m, i) : { background: c.background, elements: [...header(tpl, s, m, i), ...body(tpl, s, m)] };
     if (!isCover) {
-      if (s.source) page.elements.push(m.text(M, 6.75, 8, 0.3, `Source: ${s.source}`, { max: 12, fine: true, color: c.muted }));
+      if (tpl.look?.advisory) page.elements.push(m.rect(M, 6.79, W, 0.02, mix(c.muted, 0.7)));
+      const source = tpl.look?.advisory ? { y: 6.81, w: W - (tpl.logo ? 2.0 : 0), h: 0.42 } : { y: 6.75, w: 8, h: 0.3 };
+      if (s.source) page.elements.push(m.text(M, source.y, source.w, source.h, `Source: ${s.source}`, { max: 12, fine: true, color: c.muted, valign: 'middle' }));
       if (tpl.footer) page.elements.push(m.text(M, 7.1, 6, 0.3, tpl.footer, { max: 12, fine: true, color: c.muted }));
       page.elements.push(m.text(PAGE.w - M - 0.8, 7.1, 0.8, 0.3, String(i + 1), { max: 12, fine: true, color: c.muted, align: 'right' }));
     }

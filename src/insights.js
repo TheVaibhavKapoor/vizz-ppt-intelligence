@@ -15,17 +15,17 @@ export function numericColumns(rows) {
     const cells = body.map((r) => parseCell(r[index] ?? ''));
     if (!cells.every(Boolean) || !cells.every((c) => c.suffix === cells[0].suffix && c.prefix === cells[0].prefix)) return [];
     const unit = cells[0].suffix === '%' || cells[0].suffix === 'x' ? cells[0].suffix : '';
-    return [{ index, name, unit, values: cells.map((c) => c.value) }];
+    return [{ index, name, unit, prefix: cells[0].prefix, suffix: cells[0].suffix, values: cells.map((c) => c.value) }];
   });
 }
 
-export function seriesInsights(name, labels, values, unit = '') {
+export function seriesInsights(name, labels, values, unit = '', format = (value) => show(value, unit)) {
   if (values.length < 2) return [];
   const high = values.indexOf(Math.max(...values));
   const low = values.indexOf(Math.min(...values));
   const out = [];
   if (high !== low) {
-    out.push(`${name}: highest ${short(labels[high])} (${show(values[high], unit)}), lowest ${short(labels[low])} (${show(values[low], unit)}), a gap of ${gapWords(values[high] - values[low], unit)}.`);
+    out.push(`${name}: highest ${short(labels[high])} (${format(values[high])}), lowest ${short(labels[low])} (${format(values[low])}), a gap of ${unit === '%' ? gapWords(values[high] - values[low], unit) : format(values[high] - values[low])}.`);
   }
   const negative = values.filter((v) => v < 0).length;
   if (negative === values.length) out.push(`${name}: all ${values.length} are below zero.`);
@@ -33,9 +33,14 @@ export function seriesInsights(name, labels, values, unit = '') {
   return out;
 }
 
+export function formatColumnValue(value, { prefix = '', suffix = '' }) {
+  const spacer = suffix && !['%', 'x', 'k', 'K', 'M', 'B'].includes(suffix) ? ' ' : '';
+  return `${value < 0 ? '-' : ''}${prefix}${show(Math.abs(value))}${spacer}${suffix}`;
+}
+
 export function tableInsights(rows) {
   const labels = rows.slice(1).map((r) => r[0]);
-  const found = numericColumns(rows).map((col) => seriesInsights(col.name, labels, col.values, col.unit));
+  const found = numericColumns(rows).map((col) => seriesInsights(col.name, labels, col.values, col.unit, (value) => formatColumnValue(value, col)));
   // The headline fact of each column first, then the secondary ones.
   // Cells such as "+1% (was -2%)" say whether each item moved up.
   const earlier = rows[0].slice(1).flatMap((name, k) => {

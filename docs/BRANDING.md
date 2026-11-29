@@ -1,38 +1,30 @@
-# Branding images needed
+# Vizz PPT Intelligence brand
 
-Create these images, save them with exactly these file names in `assets/`, and commit them.
+Vizz makes editable PowerPoint exhibits for business analysis and decisions. The default Advisory brief presents the conclusion as a headline and gives the reader the evidence and source on the same slide.
 
-## Style to give your image tool first
+## Visual system
 
-> Brand: "Vizz PPT Intelligence", an open-source tool that turns raw content into board-ready presentations.
-> Colors: deep navy #0B2A5B, bright blue #1F7AE0, pale panel #F1F4F9, white.
-> Style: flat, geometric, clean, confident. Motif: rising bar chart combined with a spark of intelligence.
-> No stock-photo look, no real people, no other company's logos or look.
+| Role | Color |
+| --- | --- |
+| Oxblood, covers and headlines | `#512636` |
+| Rose, highlights and rules | `#A83F52` |
+| Graphite, body text | `#232228` |
+| Warm gray, data rows and findings | `#F5F1EF` |
+| White, slide canvas | `#FFFFFF` |
 
-Image tools often misspell text. Check the wording on every image, or ask for it without text and add the words yourself.
+Use Arial throughout the deck. Use compact labels, fine rules, and square corners. Reserve accent color for the finding or a series that needs emphasis. Put the topic above the conclusion when it adds context. Credit the source in the footer. Use chart encodings that fit the evidence, such as a dumbbell for before-and-after comparisons or a Marimekko for additive mix.
 
-## Required
+The mark is three offset horizontal rules. The same geometry appears on the cover and closing slide. Use the transparent dark lockup on light backgrounds, the white lockup on dark backgrounds, and the square favicon at small sizes.
 
-| # | File | Size (px) | Background | Used for | Prompt |
-|---|---|---|---|---|---|
-| 1 | `logo-mark.png` | 1024 x 1024 | Transparent | App icon, GitHub avatar | "A logo mark: three rising rounded bars forming a letter V, with a small four-point spark above the tallest bar. Navy and bright blue. No text." |
-| 2 | `logo-wordmark.png` | 1600 x 400 | Transparent | README header on light pages | "The logo mark on the left, then the words 'Vizz PPT Intelligence' in a bold modern sans-serif, navy. Horizontal lockup." |
-| 3 | `logo-wordmark-dark.png` | 1600 x 400 | Transparent | README header on dark pages | Same as 2, with white text and bright blue accents. |
-| 4 | `social-preview.png` | 1280 x 640, under 1 MB | Navy | Link previews of the GitHub repository | "Wide banner on deep navy: logo mark and 'Vizz PPT Intelligence' on the left, tagline 'Raw content in. Board-ready deck out.' below, and abstract slide thumbnails with charts on the right. Keep all text 80 px from the edges." |
-| 5 | `hero-banner.png` | 1600 x 600 | Navy to blue gradient | Top of the README | "An illustration showing messy notes and a spreadsheet on the left flowing into three polished slides with a bar chart, a donut chart and a timeline on the right. No text." |
-| 6 | `favicon.png` | 512 x 512 | Transparent | Browser tab | "The logo mark only, simplified so it reads clearly at 32 px." |
+## Assets
 
-## Optional
+| File in `assets/` | Size | Use |
+| --- | --- | --- |
+| `logo-mark.png` | 1024 × 1024 | Standalone mark |
+| `logo-wordmark.png` | 1600 × 400 | Light-background lockup |
+| `logo-wordmark-dark.png` | 1600 × 400 | Dark-background lockup |
+| `hero-banner.png` | 1600 × 600 | README banner, composed from slide exports |
+| `social-preview.png` | 1280 × 640 | GitHub social preview |
+| `favicon.png` | 512 × 512 | App header and browser tab |
 
-| # | File | Size (px) | Used for | Prompt |
-|---|---|---|---|---|
-| 7 | `agents.png` | 1600 x 700 | README section on the agent team | "Flat illustration of six small friendly robot icons in a pipeline: strategist, designer, writer, critic, fact checker, art director, passing a slide along. No text." |
-| 8 | `how-it-works.png` | 1600 x 500 | README | "Three-step flat illustration: paste content, agents design, download PowerPoint. Icons only, no text." |
-| 9 | `connector.png` | 1200 x 600 | README section on connecting AI tools | "Abstract plug connecting a chat window to a slide deck. No third-party logos." |
-
-## After adding them
-
-- Upload `social-preview.png` in GitHub under **Settings > General > Social preview**. GitHub only accepts this through the website.
-- Tell your developer (or AI) to add the logo and banner to `README.md` and the app header.
-
-Screenshots in `docs/screenshots/` are real output from the app with made-up sample data, so they need no design work.
+The [illustrative input](../examples/advisory-brief.md) can be pasted into the app to regenerate the example. The banner and social preview use slides rendered from the PowerPoint export.

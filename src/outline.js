@@ -65,8 +65,13 @@ export function parseSections(text, title = '') {
       return;
     }
     const next = lines.slice(i + 1).find(Boolean);
-    if (!markdown && looksLikeHeading(line, next, wasBlank)) return open(plain(line.replace(/:$/, '')));
+    if (!markdown && !/^Sources?:\s/i.test(line) && looksLikeHeading(line, next, wasBlank)) return open(plain(line.replace(/:$/, '')));
     if (!current) open('');
+    const source = line.match(/^Sources?:\s+(.+)/i);
+    if (source) {
+      current.source = [current.source, plain(source[1])].filter(Boolean).join(' / ');
+      return;
+    }
     if (isRow(line)) {
       const cells = cellsOf(line);
       if (!cells.every((c) => /^:?-+:?$/.test(c))) current.rows.push(cells);
@@ -341,7 +346,8 @@ function design(sections) {
   for (let i = 0; i < sections.length; i++) {
     const together = combined(sections, i);
     if (together) {
-      slides.push(together.slide);
+      const source = [...new Set(sections.slice(i, i + together.used).map((s) => s.source).filter(Boolean))].join(' / ');
+      slides.push(source ? { ...together.slide, source } : together.slide);
       i += together.used - 1;
       continue;
     }
@@ -353,7 +359,7 @@ function design(sections) {
     if (graphic && s.items.length === 1) graphic.takeaway = s.items[0].text;
     else if (s.items.length) made.push(...listSlides(heading, s.items));
     if (!made.length) made.push({ type: 'section', title: heading });
-    slides.push(...made);
+    slides.push(...made.map((slide) => s.source ? { ...slide, source: s.source } : slide));
   }
   return slides;
 }

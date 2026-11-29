@@ -1,6 +1,8 @@
 # Presentation styles
 
-Colors and style are chosen separately. Styles change layout and story order only; they never add facts.
+Colors and style are chosen separately. The default Advisory brief uses the Oxblood palette, Arial typography, conclusion-led headlines, source notes, and a findings column. Multiple exhibits can share a page when the data fits. A blank findings column is omitted, giving the exhibits the full width.
+
+Use a `Source: …` line inside a section of pasted Markdown to credit the evidence on its exhibits. Structured deck inputs can set `source` on the slide. Explicit style and palette choices are also available from the web app and MCP.
 
 ## What the strategy styles are based on
 

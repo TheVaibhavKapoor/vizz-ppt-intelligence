@@ -43,6 +43,9 @@ function addElement(pptx, slide, e) {
     const round = e.chartType === 'pie' || e.chartType === 'doughnut';
     const kind = e.chartType === 'hbar' || e.chartType === 'stacked' ? 'bar' : e.chartType;
     const bars = kind === 'bar';
+    const values = bars ? e.series.flatMap((s) => s.values) : [];
+    const zeroBaseline = bars && values.every((v) => v >= 0) ? { valAxisMinVal: 0 }
+      : bars && values.every((v) => v <= 0) ? { valAxisMaxVal: 0 } : {};
     const format = e.unit ? `General"${e.unit}"` : 'General';
     // Values are written on the chart when there is room for them; the value axis is then redundant.
     const labelled = !round && !e.plain && e.categories.length * data.length <= 14 && e.chartType !== 'area' && !(e.chartType === 'line' && data.length > 1);
@@ -55,7 +58,8 @@ function addElement(pptx, slide, e) {
       chartColors: colors.map(hex),
       ...(e.chartType === 'hbar' ? { barDir: 'bar', catAxisOrientation: 'maxMin' } : {}),
       ...(e.chartType === 'stacked' ? { barGrouping: 'stacked', barOverlapPct: 100 } : {}),
-      ...(bars ? { barGapWidthPct: 45 } : {}),
+      ...(bars ? { barGapWidthPct: 70 } : {}),
+      ...zeroBaseline,
       ...(e.chartType === 'doughnut' ? { holeSize: e.plain ? 74 : 55 } : {}),
       ...(e.chartType === 'line' ? { lineSize: 4, lineDataSymbolSize: 10 } : {}),
       showLegend: !e.plain && (round || data.length > 1),

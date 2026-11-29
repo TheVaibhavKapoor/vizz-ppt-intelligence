@@ -43,7 +43,7 @@ async function home() {
   const deckStyle = h('select', { onchange: () => look() }, groups.map((g) => h('optgroup', { label: g }, options_.styles.filter((s) => s.group === g).map((s) => option(s.id, s.name)))));
   const brands = templates.filter((t) => t.id.startsWith('custom-'));
   const brandSelect = h('select', { onchange: () => look() }, option('', 'No brand template'), brands.map((t) => option(t.id, t.name)));
-  const own = ['#0B2A5B', '#1F7AE0'].map((value, i) => h('input', { type: 'color', value: value.toLowerCase(), 'aria-label': i ? 'Accent color' : 'Main color', onchange: () => { color = 'own'; look(); } }));
+  const own = [options_.palettes[0].primary, options_.palettes[0].accent].map((value, i) => h('input', { type: 'color', value: value.toLowerCase(), 'aria-label': i ? 'Accent color' : 'Main color', onchange: () => { color = 'own'; look(); } }));
   const swatches = h('div', { className: 'palette' }, options_.palettes.map((p) => h('button', {
     type: 'button', className: 'swatch', title: p.name, 'data-id': p.id, onclick: () => { color = p.id; brandSelect.value = ''; look(); },
   }, h('span', { style: { background: p.primary } }), h('span', { style: { background: p.accent } }), p.name)));
@@ -76,7 +76,7 @@ async function home() {
   }) });
 
   const method = h('select', { onchange: () => paint() },
-    option('draft', 'Smart design: charts and infographics from my content (no AI)'),
+    option('draft', 'Smart design from source material (no AI)'),
     option('agents', 'AI agent team: a designer, writer and critic for every slide'),
     option('local', 'Local AI model on this computer (free)'),
     option('terminal', 'My AI builds it from my terminal (recommended)'),
@@ -104,7 +104,7 @@ async function home() {
     model.placeholder = openai ? 'model name (required)' : 'claude-opus-5-5';
     submit.hidden = m === 'terminal';
     const shared = [field('Number of slides', count), h('label', { className: 'check' }, research, 'Research the topic on the web')];
-    options.replaceChildren(...(m === 'draft' ? [h('p', {}, 'Designs charts, dashboards, timelines, funnels and cards from your content. It rearranges your words and figures; it does not research or rewrite. Nothing leaves this computer.')]
+    options.replaceChildren(...(m === 'draft' ? [h('p', {}, 'Builds charts and exhibits from your material and calculates findings from the supplied figures. Runs locally.')]
       : m === 'agents' ? [
         h('p', {}, 'Each slide gets its own agents, then a fact check. This makes several AI calls per slide, so paid services cost more.'),
         field('Powered by', engine),
@@ -173,14 +173,16 @@ async function home() {
       submit.disabled = false;
     }
   }) },
-  h('h2', {}, '1. Choose the style of presentation'), field('Style', deckStyle), note,
-  h('h2', {}, '2. Choose colors'), swatches,
+  h('h1', {}, 'Create a presentation'),
+  h('p', {}, 'Turn source material into an editable PowerPoint with charts, findings, and source notes.'),
+  h('h2', {}, 'Presentation style'), field('Style', deckStyle), note,
+  h('h2', {}, 'Palette'), swatches,
   h('div', { className: 'row' }, h('span', {}, 'Your own colors:'), own),
   brands.length ? field('Or use your brand template', brandSelect) : null,
   preview,
-  h('h2', {}, '3. Add your content'),
+  h('h2', {}, 'Source material'),
   field('What is this deck for?', brief), field('Your content', content), field('Or attach a file', file, '.txt, .md, .csv, .json or .docx, up to 5 MB'),
-  h('h2', {}, '4. Choose how to build it'), field('Method', method), options, submit);
+  h('h2', {}, 'Build method'), field('Method', method), options, submit);
 
   const recent = h('aside', {}, h('h2', {}, 'Recent decks'),
     decks.length ? h('ul', { className: 'decks' }, decks.map((d) => h('li', {},

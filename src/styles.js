@@ -12,7 +12,11 @@ const palette = (id, name, primary, accent, text = '#1A1F2B', surface) => ({
   colors: { background: '#FFFFFF', text, muted: '#6B7280', primary, accent, surface: surface ?? mix(primary, 0.93) },
 });
 
+export const DEFAULT_STYLE = 'advisory';
+export const DEFAULT_PALETTE = 'oxblood';
+
 export const PALETTES = [
+  palette(DEFAULT_PALETTE, 'Oxblood', '#512636', '#A83F52', '#232228', '#F5F1EF'),
   palette('navy', 'Navy', '#0B2A5B', '#1F7AE0', '#14213D'),
   palette('teal', 'Teal', '#05575F', '#0E9AA7', '#12303A'),
   palette('green', 'Forest', '#0F5B44', '#37A372', '#1C2B24'),
@@ -28,6 +32,7 @@ const style = (id, group, name, description, header, fonts, look, workflow) => (
 });
 
 export const DECK_STYLES = [
+  style(DEFAULT_STYLE, 'Strategy', 'Advisory brief', 'Takeaway headlines, compact exhibits and a dedicated findings column.', 'rule', ['Arial', 'Arial'], { advisory: true, icons: false, stats: false }, { headlines: true, noAgenda: true }),
   style('storyline', 'Strategy', 'Answer-first storyline', 'Each title states the conclusion, with the topic above it. Dense, calm, source-led.', 'rule', ['Georgia', 'Arial'], { icons: false }, { headlines: true }),
   style('datafirst', 'Strategy', 'Data-first', 'Grey charts with one highlight, headline titles, detail tables in an appendix.', 'plain', ['Arial', 'Arial'], { icons: false, greyBars: true }, { headlines: true, appendix: true }),
   style('chartled', 'Strategy', 'One chart, one message', 'A single large exhibit per slide with the point underneath. Tables go to an appendix.', 'bar', ['Calibri', 'Calibri'], { icons: false, stats: false }, { appendix: true }),
@@ -58,9 +63,9 @@ function findColors(choice) {
   throw httpError(400, 'Unknown color. Pick a listed color or give two colors like #1A2B3C');
 }
 
-export function composeTemplate({ color, deckStyle = 'board', brand } = {}) {
+export function composeTemplate({ color, deckStyle = DEFAULT_STYLE, brand } = {}) {
   const chosen = findStyle(deckStyle);
-  const picked = color || !brand ? findColors(color || 'navy') : null;
+  const picked = color || !brand ? findColors(color || DEFAULT_PALETTE) : null;
   return {
     id: brand ? brand.id : `${chosen.id}--${picked.key}`,
     name: chosen.name,

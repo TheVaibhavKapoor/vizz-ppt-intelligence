@@ -3,6 +3,27 @@
 import { numericColumns, seriesInsights, shiftInsights, tableInsights } from './insights.js';
 
 const DATA = new Set(['chart', 'dashboard', 'table']);
+const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+function continuationHeadline(panels) {
+  for (const panel of panels) {
+    if (panel.kind === 'positioning') {
+      const x = average(panel.x.values);
+      const y = average(panel.y.values);
+      const above = panel.labels.filter((_, i) => panel.x.values[i] > x && panel.y.values[i] > y);
+      if (above.length === 1) return `${above[0]} alone is above average on both measures`;
+      if (!above.length) return 'No option is above average on both measures';
+    }
+    if (panel.kind === 'mekko') {
+      const totals = panel.labels.map((_, i) => panel.segments.reduce((sum, s) => sum + s.values[i], 0));
+      const largest = Math.max(...totals);
+      if (largest > 0 && totals.filter((total) => total === largest).length === 1) {
+        return `${panel.labels[totals.indexOf(largest)]} has the largest total across segments`;
+      }
+    }
+  }
+  return '';
+}
 const topicOf = (title) => title.replace(/(?:: (?:detail|in short|what it means|before and after))?(?: \(cont\.\))?$|: [^:]* before and after$/, '');
 const isShift = (s) => s.series?.map((x) => x.name).join() === 'Before,After';
 const key = (panel) => JSON.stringify([panel.kind, panel.categories, panel.series, panel.rows, panel.labels, panel.after]);
@@ -89,7 +110,7 @@ function pages(panels) {
   return out;
 }
 
-export function composeSpec(spec) {
+export function composeSpec(spec, { advisory = false } = {}) {
   const slides = [];
   for (let i = 0; i < spec.slides.length; i++) {
     const first = spec.slides[i];
@@ -102,15 +123,22 @@ export function composeSpec(spec) {
     while (DATA.has(spec.slides[i + 1]?.type) && (spec.slides[i + 1].kicker ?? topicOf(spec.slides[i + 1].title)) === topic) group.push(spec.slides[++i]);
     const { panels, insights } = panelsFrom(group, topic);
     const split = pages(panels);
+    const conclusion = advisory && !first.kicker ? insights.find((fact) => fact.length <= 110) : '';
+    const title = first.kicker ? first.title : conclusion?.replace(/\.$/, '') || topic;
+    const kicker = first.kicker || (conclusion ? topic : '');
+    const supporting = advisory ? insights.filter((fact) => fact.replace(/\.$/, '') !== title.replace(/\.$/, '')) : insights;
+    const sources = [...new Set(group.map((slide) => slide.source).filter(Boolean))];
+    const notes = [...new Set(group.map((slide) => slide.notes).filter(Boolean))].join('\n\n');
     split.forEach((part, n) => {
       // Each page takes the next facts; when they run out, it repeats nothing.
-      const facts = insights.slice(n * 3, n * 3 + 3);
+      const facts = supporting.slice(n * 3, n * 3 + 3);
+      const continuation = advisory && n ? continuationHeadline(part) : '';
       slides.push({
         type: 'exhibit',
-        title: `${first.kicker ? first.title : topic}${n ? ' (cont.)' : ''}`,
-        ...(first.kicker ? { kicker: first.kicker } : {}),
-        ...(first.source ? { source: first.source } : {}),
-        ...(group[0].notes && !n ? { notes: group[0].notes } : {}),
+        title: n && advisory ? continuation || `${topic} (continued)` : `${title}${n ? ' (cont.)' : ''}`,
+        ...(continuation ? { kicker: topic } : kicker && (!advisory || !n) ? { kicker } : {}),
+        ...(sources.length ? { source: sources.join(' / ') } : {}),
+        ...(notes && !n ? { notes } : {}),
         panels: part,
         insights: facts,
       });
