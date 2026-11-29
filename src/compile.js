@@ -1,5 +1,6 @@
 import { PAGE } from './page.js';
 import { visuals } from './visuals.js';
+import { exhibitPage } from './exhibits.js';
 import { chartColors, mix } from './colors.js';
 import { parseCell } from './numbers.js';
 import { pickIcon } from '../public/icons.js';
@@ -137,7 +138,7 @@ function body(tpl, s, m) {
     return { w, x: (i) => M + i * (w + gap) };
   };
   // A takeaway banner takes the bottom of the slide, so graphics above it get shorter.
-  const banner = !!s.takeaway;
+  const banner = !!s.takeaway && s.type !== 'exhibit';
   // The data-first look keeps everything grey except the one thing that matters.
   const series = tpl.look?.greyBars ? ['#B5B5B5', c.accent, '#6E6E6E', '#D4D4D4', '#8F8F8F', '#454545'] : chartColors(c);
   const bottom = banner ? 5.7 : TOP + BODY_H;
@@ -145,6 +146,10 @@ function body(tpl, s, m) {
     out.push(m.rect(M, 5.8, W, 0.9, c.primary, 'roundRect'));
     out.push(...m.disc('bulb', M + 0.15, 5.95, 0.6, c.accent));
     out.push(m.text(M + 0.95, 5.8, W - 1.15, 0.9, s.takeaway, { max: 20, bold: true, color: WHITE, valign: 'middle' }));
+  }
+  if (s.type === 'exhibit') {
+    out.push(...exhibitPage(s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP, w: W, h: 5.0 }));
+    return out.filter((e) => e.type !== 'text' || e.text);
   }
   if (Object.hasOwn(visuals, s.type)) {
     out.push(...visuals[s.type](s, { c, m, series, font: tpl.bodyFont, x: M, y: TOP + 0.1, w: W, h: bottom - TOP - 0.1 }));

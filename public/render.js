@@ -27,7 +27,7 @@ function s(tag, attrs, text) {
 function chart(e) {
   const W = e.w * 100;
   const H = e.h * 100;
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', height: '100%', 'font-family': e.font, 'font-size': 22, fill: e.color });
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', height: '100%', 'font-family': e.font, 'font-size': e.small ? 17 : 22, fill: e.color });
   const show = (v) => `${v}${e.unit ?? ''}`;
   const round = e.chartType === 'pie' || e.chartType === 'doughnut';
   const stacked = e.chartType === 'stacked';

@@ -1,6 +1,7 @@
 import { validateSpec } from './schema.js';
 import { compileDeck } from './compile.js';
 import { composeTemplate, applyStyle } from './styles.js';
+import { composeSpec } from './compose.js';
 
 /** Picks the template for a request: color and style, a saved brand, or an older template id. */
 export async function chooseTemplate(store, { color, deckStyle, brandId, templateId } = {}) {
@@ -16,5 +17,6 @@ export async function buildDeck(store, spec, choice = {}) {
   // A deck saved with a combined template keeps its style when it is rebuilt.
   const style = choice.deckStyle || (template.look ? String(template.id).split('--')[0] : '');
   const arranged = style && !template.id.startsWith('custom-') ? validateSpec(applyStyle(checked, style)) : choice.deckStyle ? validateSpec(applyStyle(checked, choice.deckStyle)) : checked;
-  return compileDeck(arranged, template);
+  // Figures are combined into dense exhibit pages with insights beside them.
+  return compileDeck(validateSpec(composeSpec(arranged)), template);
 }

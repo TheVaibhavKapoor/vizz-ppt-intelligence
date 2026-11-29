@@ -3,7 +3,7 @@ import { paginate } from './paginate.js';
 import { ICONS } from '../public/icons.js';
 
 export const SLIDE_TYPES = ['title', 'section', 'bullets', 'columns', 'kpi', 'chart', 'table', 'process', 'matrix', 'closing',
-  'agenda', 'cards', 'timeline', 'funnel', 'pyramid', 'cycle', 'rings', 'waterfall', 'dashboard'];
+  'agenda', 'cards', 'timeline', 'funnel', 'pyramid', 'cycle', 'rings', 'waterfall', 'dashboard', 'exhibit'];
 export const CHART_TYPES = ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'doughnut'];
 export const SHAPE_TYPES = ['rect', 'ellipse', 'roundRect', 'chevron'];
 const ELEMENT_TYPES = ['text', ...SHAPE_TYPES, 'icon', 'image', 'table', 'chart'];
@@ -40,6 +40,55 @@ function chartData(raw, s, i) {
   if (raw.unit) s.unit = str(raw.unit, 4).replace(/"/g, '');
 }
 
+/** Checks one exhibit on an exhibit page. */
+function panel(raw, i) {
+  const p = { kind: raw?.kind, title: str(raw?.title, 120) };
+  const names = (v) => list(v, 8).map((x) => str(x, 60));
+  const figures = (v, n) => Array.from({ length: n }, (_, k) => {
+    need(isNumber(v?.[k]), i, 'every exhibit value must be a number');
+    return Number(v[k]);
+  });
+  switch (p.kind) {
+    case 'stats':
+      p.metrics = list(raw.metrics, 4).map((m) => ({ value: str(m?.value, 20), label: str(m?.label, 120) })).filter((m) => m.value);
+      need(p.metrics.length, i, 'metrics are required');
+      break;
+    case 'chart':
+      chartData(raw, p, i);
+      if (raw.unit) p.unit = str(raw.unit, 4).replace(/"/g, '');
+      break;
+    case 'dumbbell':
+      p.labels = names(raw.labels);
+      need(p.labels.length, i, 'labels are required');
+      p.before = figures(raw.before, p.labels.length);
+      p.after = figures(raw.after, p.labels.length);
+      p.unit = str(raw.unit, 4);
+      break;
+    case 'databars':
+    case 'grid': {
+      const rows = list(raw.rows, 9).map((r) => list(r, 8).map((c) => str(c, 120)));
+      const cols = Math.max(0, ...rows.map((r) => r.length));
+      need(rows.length && cols, i, 'rows are required');
+      p.rows = rows.map((r) => Array.from({ length: cols }, (_, k) => r[k] ?? ''));
+      break;
+    }
+    case 'positioning':
+      p.labels = names(raw.labels);
+      need(p.labels.length >= 2, i, 'labels are required');
+      for (const axis of ['x', 'y']) p[axis] = { name: str(raw[axis]?.name, 60), unit: str(raw[axis]?.unit, 4), values: figures(raw[axis]?.values, p.labels.length) };
+      break;
+    case 'mekko':
+      p.labels = names(raw.labels);
+      need(p.labels.length, i, 'labels are required');
+      p.segments = list(raw.segments, 4).map((s) => ({ name: str(s?.name, 40), values: figures(s?.values, p.labels.length).map((v) => Math.max(0, v)) }));
+      need(p.segments.length, i, 'segments are required');
+      break;
+    default:
+      need(false, i, `unknown exhibit "${p.kind}"`);
+  }
+  return p;
+}
+
 function slide(raw, i) {
   need(raw && SLIDE_TYPES.includes(raw.type), i, `unknown type "${raw?.type}". Use one of ${SLIDE_TYPES.join(', ')}`);
   const s = { type: raw.type, title: str(raw.title, 160) };
@@ -49,7 +98,13 @@ function slide(raw, i) {
   if (s.type === 'section' && Number.isInteger(raw.number)) s.number = raw.number;
   if (raw.source) s.source = str(raw.source, 300);
   if (raw.takeaway && s.type !== 'chart') s.takeaway = str(raw.takeaway);
+  if (raw.insights && s.type !== 'exhibit') s.insights = strings(raw.insights, 4, 240);
   switch (s.type) {
+    case 'exhibit':
+      s.panels = list(raw.panels, 3).map((p) => panel(p, i));
+      need(s.panels.length, i, 'panels are required');
+      s.insights = strings(raw.insights, 4, 240);
+      break;
     case 'title':
     case 'section':
     case 'closing':
@@ -198,6 +253,7 @@ function element(e) {
       series,
       colors: colors.length ? colors : ['#4472C4'],
       ...(e.plain ? { plain: true } : {}),
+      ...(e.small ? { small: true } : {}),
       ...(e.unit ? { unit: str(e.unit, 4).replace(/"/g, '') } : {}),
       ...(Number.isInteger(e.highlight) && e.highlight >= 0 && e.highlight < categories.length ? { highlight: e.highlight } : {}),
       font: font(e.font),
@@ -218,7 +274,7 @@ export function validateDeck(raw) {
     slides: raw.slides.slice(0, 100).map((s) => ({
       background: color(s?.background, '#FFFFFF'),
       notes: str(s?.notes, 4000),
-      elements: list(s?.elements, 200).map(element).filter(Boolean),
+      elements: list(s?.elements, 400).map(element).filter(Boolean),
     })),
   };
 }

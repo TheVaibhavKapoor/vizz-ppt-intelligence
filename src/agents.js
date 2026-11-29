@@ -4,6 +4,7 @@
 //   Strategist      names the deck and frames the story
 //   Slide team      one per content slide, several at a time:
 //     Designer        picks a better graphic for text slides (never touches data slides)
+//     Analyst         (data slides) writes what the figures mean
 //     Copywriter      writes the headline, takeaway and speaker notes
 //     Critic          reviews the slide and can send the wording back once
 //     Fact check      code, not a model: rejects figures that are not in the source
@@ -107,6 +108,20 @@ export async function runAgents({ content = '', brief = '', title = '' }, ask, {
         } catch (e) {
           note('designer', number, `rejected: ${e.message.slice(0, 100)}`);
         }
+      }
+    }
+
+    if (DATA_SLIDES.has(slide.type)) {
+      const found = await agent('analyst', [
+        'Say what these figures mean for a decision maker. Return {"insights": [up to 3 short sentences]}. Compare, rank or explain; use only figures from the slide or material.',
+        purpose, `slide: ${compact(slide)}`, material(source),
+      ].filter(Boolean).join('\n'));
+      const offered = Array.isArray(found?.insights) ? found.insights.slice(0, 3).map((t) => String(t).slice(0, 200)) : [];
+      const kept = offered.filter((t) => grounded({ t }, known()));
+      if (kept.length < offered.length) note('fact check', number, 'an insight was dropped: a figure was not in the source');
+      if (kept.length) {
+        slide = { ...slide, insights: kept };
+        note('analyst', number, `added ${kept.length} insight(s)`);
       }
     }
 
