@@ -85,7 +85,7 @@ async function home() {
 
   function paint() {
     const m = method.value;
-    const openai = apiProvider.value === 'openai';
+    const openai = m === 'agents' ? engine.value === 'openai' : apiProvider.value === 'openai';
     model.placeholder = openai ? 'model name (required)' : 'claude-opus-5-5';
     submit.hidden = m === 'terminal';
     const shared = [field('Number of slides', count), h('label', { className: 'check' }, research, 'Research the topic on the web')];
