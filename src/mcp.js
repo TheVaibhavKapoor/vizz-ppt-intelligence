@@ -6,6 +6,7 @@ import { buildDeck } from './choose.js';
 import { PALETTES, DECK_STYLES } from './styles.js';
 import { exportPptx } from './export.js';
 import { SLIDE_FORMAT, WRITING_RULES } from './format.js';
+import { playbook, ROLES } from './playbooks.js';
 
 export const fileName = (title) => `${title.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 80) || 'deck'}.pptx`;
 
@@ -24,7 +25,11 @@ export function createMcpHandler(store, { url = 'http://localhost:4321' } = {}) 
   };
 
   const tools = [
-    { name: 'slide_format', description: 'How to describe slides, and writing rules. Call before creating a deck.', inputSchema: object(), run: () => `${WRITING_RULES}\n\n${SLIDE_FORMAT}` },
+    {
+      name: 'slide_format', description: 'How to describe slides, with writing rules and the playbook for a presentation style. Call before creating a deck.',
+      inputSchema: object({ deckStyle: string }),
+      run: (a) => [WRITING_RULES, ...ROLES.map((role) => playbook(a.deckStyle || 'advisory', role)), SLIDE_FORMAT].join('\n\n'),
+    },
     {
       name: 'list_templates', description: 'Built-in and custom brand templates', inputSchema: object(),
       run: async () => (await store.listTemplates()).map(({ id, name, description }) => ({ id, name, description })),

@@ -14,6 +14,7 @@ import { SLIDE_FORMAT } from './format.js';
 import { outlineFromText, parseSections } from './outline.js';
 import { upgradeSpec } from './upgrade.js';
 import { grounded } from './local.js';
+import { playbook, ROLES } from './playbooks.js';
 import { httpError } from './store.js';
 
 const MAX_TEAMS = 30;
@@ -46,7 +47,7 @@ async function pool(items, size, work) {
   }));
 }
 
-export async function runAgents({ content = '', brief = '', title = '' }, ask, { makeImage, concurrency = 3 } = {}) {
+export async function runAgents({ content = '', brief = '', title = '', deckStyle = 'advisory' }, ask, { makeImage, concurrency = 3 } = {}) {
   if (!content.trim()) throw httpError(400, 'The agent team works from your content. Paste or attach some first.');
   const spec = validateSpec(outlineFromText(content, { title }));
   const { sections } = parseSections(content, title);
@@ -58,7 +59,8 @@ export async function runAgents({ content = '', brief = '', title = '' }, ask, {
   async function agent(role, task) {
     let reply;
     try {
-      reply = await ask(`You are the ${role} agent in a team that builds board presentations.\n${task}\nReply with one JSON object only.`);
+      const guide = ROLES.includes(role) ? `${playbook(deckStyle, role)}\n` : '';
+      reply = await ask(`You are the ${role} agent in a team that builds board presentations.\n${guide}${task}\nReply with one JSON object only.`);
     } catch (e) {
       if (!reached) throw httpError(502, `Could not reach the AI: ${e.message}`);
       note(role, 0, `no answer: ${e.message.slice(0, 120)}`);

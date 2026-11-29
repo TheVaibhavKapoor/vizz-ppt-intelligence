@@ -53,6 +53,10 @@ The strategy styles draw on structural habits seen in publicly posted decks from
 
 Sign-in stays inside the official tool. Vizz never asks for or stores it.
 
+## Consulting playbooks
+
+The agents follow written playbooks for story, exhibit choice, headlines, analysis and review, with additions for each style. What was studied, and what was not, is in the [research report](docs/RESEARCH-REPORT.md). No model was trained.
+
 ## Quick start
 
 Needs Node.js 20 or newer.
