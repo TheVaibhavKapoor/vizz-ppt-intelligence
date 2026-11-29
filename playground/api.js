@@ -93,6 +93,8 @@ export function createApi(storage) {
       const bytes = Uint8Array.from(atob(String(body.base64 ?? '')), (c) => c.charCodeAt(0));
       return { text: await extractText(String(body.filename ?? ''), bytes) };
     }
+    if (resource === 'chatgpt' && method === 'GET') return { connected: false, models: [] };
+    if (resource === 'claude' && method === 'GET') return { connected: false, hint: '' };
     if (resource === 'ai') return { cli: {}, keys: {}, local: { running: false, models: [] } };
     throw httpError(400, 'AI features need Vizz running on your computer');
   }

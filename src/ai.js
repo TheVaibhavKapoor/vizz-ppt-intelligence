@@ -191,6 +191,8 @@ export async function generateSpec(options, deps = {}) {
     anthropic = (apiKey) => new Anthropic(apiKey ? { apiKey } : {}),
     fetch: fetchImpl = fetch,
     env = process.env,
+    chatgpt,
+    claude,
   } = deps;
   const { connection, provider, research = false } = options;
   if (!options.brief?.trim() && !options.content?.trim()) throw httpError(400, 'Describe the deck or attach some content');
@@ -202,16 +204,26 @@ export async function generateSpec(options, deps = {}) {
     if (engine === 'local') ask = (p) => askLocal(p, settings, fetchImpl);
     else if (engine === 'anthropic') ask = (p) => askClaude(p, settings, anthropic);
     else if (engine === 'openai') ask = (p) => askOpenAI(p, settings, fetchImpl, env);
+    else if (engine === 'chatgpt' && chatgpt) ask = (p) => chatgpt.ask(p, settings.model);
+    else if (engine === 'claude' && claude) {
+      const apiKey = await claude.key();
+      ask = (p) => askClaude(p, { ...settings, apiKey }, anthropic);
+    }
     else if (engine === 'codex') {
       checkCli({ provider: 'codex', acknowledged: options.acknowledged }, env);
       ask = (p) => run(cliCommand('codex', { research: false }), p);
     } else throw httpError(400, 'Choose which AI powers the agents');
     const makeImage = images?.model ? (prompt) => generateImage({ ...images, prompt }, fetchImpl, env) : undefined;
-    const { spec, report } = await runAgents(options, ask, { makeImage, concurrency: engine === 'local' || engine === 'codex' ? 1 : 3 });
+    const { spec, report } = await runAgents(options, ask, { makeImage, concurrency: engine === 'local' || engine === 'codex' ? 1 : engine === 'chatgpt' ? 2 : 3 });
     return { ...spec, report };
   }
   const finish = (reply) => upgradeSpec(parseSpec(reply));
   const prompt = buildPrompt(options);
+  if (connection === 'chatgpt' && chatgpt) {
+    if (research) throw httpError(400, 'Web research is not available with this connection. Turn it off or use another one.');
+    return finish(await chatgpt.ask(prompt, options.model));
+  }
+  if (connection === 'claude' && claude) return finish(await askClaude(prompt, { ...options, apiKey: await claude.key() }, anthropic));
   if (connection === 'cli') {
     checkCli({ provider, acknowledged: options.acknowledged }, env);
     return finish(await run(cliCommand(provider, { research }), prompt));

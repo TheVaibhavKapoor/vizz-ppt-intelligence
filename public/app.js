@@ -45,7 +45,7 @@ function copyable(text) {
 /* ---------- New deck ---------- */
 
 async function home() {
-  const [templates, ai, choices] = await Promise.all([api('GET', 'templates'), api('GET', 'ai'), api('GET', 'styles')]);
+  const [templates, ai, choices, gpt, claudeKey] = await Promise.all([api('GET', 'templates'), api('GET', 'ai'), api('GET', 'styles'), api('GET', 'chatgpt'), api('GET', 'claude')]);
 
   /* Style, color and brand */
   let color = choices.palettes[0].id;
@@ -116,6 +116,8 @@ async function home() {
   /* Build method */
   const method = h('select', { onchange: () => paintMethod() },
     option('draft', 'Smart design (no AI)'),
+    gpt.connected ? option('chatgpt', 'Use my ChatGPT plan') : null,
+    claudeKey.connected ? option('claude', 'Use Claude (my API key)') : null,
     option('agents', 'AI agent team: a designer, writer and critic for every slide'),
     option('local', 'Local AI model on this computer (free)'),
     option('terminal', 'My AI builds it from my terminal'),
@@ -129,11 +131,14 @@ async function home() {
   const acknowledged = h('input', { type: 'checkbox' });
   const apiProvider = h('select', { onchange: () => paintMethod() }, option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible (incl. local Ollama)'));
   const localModel = h('select', {}, ai.local.models.map((name) => option(name, name)));
-  const engine = h('select', { onchange: () => paintMethod() }, option('local', 'Local model (free)'), option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible'), option('codex', 'Codex command-line tool'));
+  const engine = h('select', { onchange: () => paintMethod() }, option('local', 'Local model (free)'), option('anthropic', 'Claude API'), option('openai', 'OpenAI or compatible'), option('codex', 'Codex command-line tool'), gpt.connected ? option('chatgpt', 'My ChatGPT plan') : null, claudeKey.connected ? option('claude', 'My connected Claude key') : null);
   const imageModel = h('input', { type: 'text', placeholder: 'leave empty for no pictures' });
   const imageKey = h('input', { type: 'password', autocomplete: 'off' });
   const imageUrl = h('input', { type: 'url', placeholder: 'https://api.openai.com/v1' });
   const apiKey = h('input', { type: 'password', autocomplete: 'off' });
+  const gptModel = h('select', {}, gpt.models.map((m) => option(m.id, m.name)));
+  /** Shown wherever the user's ChatGPT plan is about to be used. */
+  const planNote = () => h('p', { className: 'notice' }, 'Using ChatGPT plan. ', h('a', { href: 'https://chatgpt.com/settings/usage', target: '_blank', rel: 'noopener' }, 'Manage usage'));
   const model = h('input', { type: 'text' });
   const baseUrl = h('input', { type: 'url', placeholder: 'https://api.openai.com/v1' });
   const options = h('div', { className: 'options' });
@@ -148,9 +153,15 @@ async function home() {
     options.replaceChildren(...(m === 'draft' ? [h('p', { className: 'hint' }, hosted
       ? 'Builds charts and findings from your material, inside this browser. To use your own AI, run Vizz on your computer.'
       : 'Builds charts and exhibits from your material and calculates findings from the supplied figures. Runs locally.')]
+      : m === 'claude' ? [h('p', { className: 'notice' }, `Using your Claude API key ${claudeKey.hint}. Anthropic bills this to your account.`), ...shared,
+        h('p', { className: 'hint' }, 'Your content is sent to Anthropic to write the slides.')]
+      : m === 'chatgpt' ? [planNote(), field('Model', gptModel), field('Number of slides', count),
+        h('p', { className: 'hint' }, 'Your content is sent to OpenAI to write the slides.')]
       : m === 'agents' ? [
         h('p', {}, 'Each slide gets its own agents, then a fact check. This makes several AI calls per slide, so paid services cost more.'),
         field('Powered by', engine),
+        engine.value === 'chatgpt' ? planNote() : null,
+        engine.value === 'chatgpt' ? field('Model', gptModel) : null,
         engine.value === 'local' ? (ai.local.models.length ? field('Model', localModel) : h('p', {}, 'No local model found. Install Ollama, then run: ollama pull qwen2.5:3b')) : null,
         engine.value === 'anthropic' || engine.value === 'openai' ? field('API key', apiKey, 'Used for this request only, never saved.') : null,
         engine.value === 'anthropic' || engine.value === 'openai' ? field('Model', model, engine.value === 'openai' ? 'Required' : 'Leave empty for the default') : null,
@@ -189,12 +200,18 @@ async function home() {
         const chosen = engine.value;
         deck = await api('POST', 'generate', {
           connection: 'agents', engine: chosen, ...choice(), brief: brief.value, content: content.value, acknowledged: acknowledged.checked,
-          apiKey: apiKey.value, model: chosen === 'local' ? localModel.value : model.value.trim(),
+          apiKey: apiKey.value, model: chosen === 'local' ? localModel.value : chosen === 'chatgpt' ? gptModel.value : model.value.trim(),
           baseUrl: chosen === 'openai' ? baseUrl.value.trim() : undefined,
           images: imageModel.value.trim() ? { model: imageModel.value.trim(), apiKey: imageKey.value, baseUrl: imageUrl.value.trim() } : undefined,
         });
         const rejected = (deck.report ?? []).filter((r) => /rejected|no picture|no answer/.test(r.note));
         if (rejected.length) alert(`The deck is ready. ${rejected.length} agent suggestions were not used:\n\n${rejected.slice(0, 8).map((r) => `Slide ${r.slide}, ${r.agent}: ${r.note}`).join('\n')}`);
+      } else if (method.value === 'claude') {
+        say('Claude is writing the deck. This can take a few minutes…');
+        deck = await api('POST', 'generate', { connection: 'claude', ...choice(), brief: brief.value, content: content.value, slideCount: Number(count.value), research: research.checked });
+      } else if (method.value === 'chatgpt') {
+        say('ChatGPT is writing the deck. This can take a few minutes…');
+        deck = await api('POST', 'generate', { connection: 'chatgpt', model: gptModel.value, ...choice(), brief: brief.value, content: content.value, slideCount: Number(count.value) });
       } else if (method.value === 'local') {
         say('The local model is designing the deck. This can take several minutes…');
         deck = await api('POST', 'generate', { connection: 'local', model: localModel.value, ...choice(), brief: brief.value, content: content.value });
@@ -258,37 +275,112 @@ async function recent() {
 
 const PROMPT = 'Use Vizz to turn this quarterly report into an Advisory brief with an executive summary, regional performance exhibits, and source notes.';
 const MANUAL = 'claude mcp add --scope user vizz -- node "$PWD/bin/mcp.js"\ncodex mcp add vizz -- node "$PWD/bin/mcp.js"';
+const RUN_LOCALLY = 'git clone https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence.git\ncd vizz-ppt-intelligence\nnpm install\nnpm start';
+const outside = (href, label) => h('a', { href, target: '_blank', rel: 'noopener' }, label);
 
-async function connectScreen() {
+/** Waits for the user to finish signing in on OpenAI's page. */
+async function waitForChatGPT(isCurrent) {
+  for (let i = 0; i < 300 && isCurrent(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const state = await api('GET', 'chatgpt');
+    if (!state.pending) return state;
+  }
+  return null;
+}
+
+function welcome() {
+  const dialog = h('dialog', { className: 'welcome', onclose: () => dialog.remove() },
+    h('h2', {}, "You're using your ChatGPT plan"),
+    h('p', {}, 'Decks you ask ChatGPT to write count toward your plan limits.'),
+    h('p', {}, outside('https://chatgpt.com/settings/usage', 'Manage usage')),
+    h('button', { type: 'button', className: 'primary', onclick: () => dialog.close() }, 'Got it'));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function connectScreen(focus) {
   const page = h('div', { className: 'page' }, h('h1', {}, 'Connectors'),
-    h('p', {}, 'Let your own AI tool build decks. You sign in inside that tool, so your plan is used there. Vizz never asks for, sees or stores your sign-in.'));
+    h('p', {}, 'Connect your own AI. You always sign in on the provider\'s own page; Vizz never sees your password.'));
   view.replaceChildren(page);
-  const clients = [['claude', 'Claude Code', 'Sign in: run "claude", then type /login.'], ['codex', 'Codex', 'Sign in: run "codex login" with your ChatGPT account.']];
-  let state = null;
+  const here = location.hash;
+  let tools = null;
+  let gpt = { connected: false };
+  let claudeKey = { connected: false };
   if (!hosted) {
-    say('Checking your AI tools…');
-    state = await api('GET', 'connect');
+    say('Checking your connections…');
+    [tools, gpt, claudeKey] = await Promise.all([api('GET', 'connect'), api('GET', 'chatgpt'), api('GET', 'claude')]);
     say('');
   }
-  page.append(h('table', { className: 'clients' }, h('tbody', {}, clients.map(([tool, name, signIn]) => {
-    const found = state?.[tool];
-    const label = !state ? 'Set up on your computer' : !found.installed ? 'Not installed' : found.connected ? 'Connected' : 'Not connected';
-    const action = state && found.installed && !found.connected
-      ? button('Connect', guard(async () => {
-        await api('POST', 'connect', { tool });
-        await connectScreen();
+  const section = (id, title, ...body) => h('section', { className: 'tool', id: `tool-${id}` }, h('h2', {}, title), ...body);
+
+  /* ChatGPT */
+  const signIn = button('Continue with ChatGPT', guard(async () => {
+    signIn.disabled = true;
+    const { url } = await api('POST', 'chatgpt', { action: 'signin' });
+    waiting.replaceChildren('Finish signing in on the ChatGPT page that opened. ', outside(url, 'Open it again'));
+    const state = await waitForChatGPT(() => location.hash === here);
+    if (!state) return;
+    await connectScreen('chatgpt');
+    if (state.connected) welcome();
+  }), { className: 'primary' });
+  const waiting = h('p', { className: 'hint', role: 'status' });
+  const chatgpt = hosted
+    ? section('chatgpt', 'ChatGPT',
+      h('p', {}, 'Signing in with ChatGPT works when Vizz runs on your computer. OpenAI approves hosted websites separately, so this online version cannot offer it yet.'),
+      h('p', {}, outside('https://openai.com/form/sign-in-with-chatgpt-interest/', 'OpenAI interest form for hosted apps')))
+    : gpt.connected
+      ? section('chatgpt', 'ChatGPT',
+        h('p', { className: 'notice' }, `Using ChatGPT plan${gpt.email ? `, signed in as ${gpt.email}` : ''}. `, outside('https://chatgpt.com/settings/usage', 'Manage usage')),
+        gpt.modelError ? h('p', { className: 'warn' }, gpt.modelError) : h('p', {}, 'On New deck, choose "Use my ChatGPT plan" as the build method.'),
+        h('div', { className: 'row' }, h('a', { href: '#home' }, 'Create a deck'), button('Disconnect', guard(async () => {
+          await api('POST', 'chatgpt', { action: 'signout' });
+          await connectScreen('chatgpt');
+        }))))
+      : section('chatgpt', 'ChatGPT',
+        h('p', {}, 'Sign in to let Vizz write decks using your ChatGPT plan. Availability depends on OpenAI and your plan.'),
+        gpt.error ? h('p', { className: 'warn' }, gpt.error) : null, signIn, waiting);
+
+  /* Claude, and Codex as an outside tool */
+  const tool = (id, title, name, signInText) => {
+    const found = tools?.[id];
+    if (!found) return section(id, title, h('p', {}, 'Set this up with Vizz running on your computer.'), copyable(signInText));
+    const state = !found.installed ? `${name} is not installed on this computer.` : found.connected ? `${name} is connected to Vizz.` : `${name} is installed but not connected.`;
+    return section(id, title, h('p', {}, state),
+      found.installed && !found.connected ? button(`Connect ${name}`, guard(async () => {
+        await api('POST', 'connect', { tool: id });
+        await connectScreen(id);
         say(`${name} is connected`);
-      }), { className: 'primary' })
-      : h('a', { href: 'https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence#connect-from-the-terminal', target: '_blank', rel: 'noopener' }, 'View setup');
-    return h('tr', {}, h('th', {}, name, h('small', {}, signIn)), h('td', {}, label), h('td', {}, action));
-  }))));
-  page.append(
-    h('h2', {}, 'Manual setup for any MCP client'),
-    h('p', {}, hosted ? 'First run Vizz on your computer, then from its folder:' : 'From the Vizz folder, or run "npm run connect" for a settings snippet:'),
-    ...(hosted ? [copyable('git clone https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence.git\ncd vizz-ppt-intelligence\nnpm install\nnpm start')] : []),
-    copyable(MANUAL),
-    h('h2', {}, 'Then ask'), copyable(PROMPT),
-    h('p', { className: 'hint' }, 'There is no "Sign in with Claude" button because Anthropic does not permit other apps to offer Claude.ai sign-in or to send requests through a Claude plan.'));
+      }), { className: 'primary' }) : null,
+      h('p', { className: 'hint' }, `Sign in inside ${name} with this command, then ask it for a deck:`), copyable(signInText));
+  };
+  // Claude: the subscription works through Claude Code; inside Vizz it needs an API key.
+  const claude = tool('claude', 'Claude', 'Claude Code', 'claude auth login');
+  claude.querySelector('h2').after(h('h3', {}, 'Use your Claude subscription'));
+  const keyInput = h('input', { type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…', 'aria-label': 'Claude API key' });
+  const keyForm = h('form', { className: 'key-form', onsubmit: guard(async (event) => {
+    event.preventDefault();
+    say('Checking the key…');
+    await api('POST', 'claude', { action: 'connect', key: keyInput.value });
+    keyInput.value = '';
+    await connectScreen('claude');
+    say('Claude is connected');
+  }) }, keyInput, h('button', { type: 'submit', className: 'primary' }, 'Connect Claude'));
+  claude.append(h('h3', {}, 'Use Claude inside Vizz'), ...(hosted
+    ? [h('p', {}, 'Connect a Claude API key with Vizz running on your computer. This website never asks for keys.')]
+    : claudeKey.connected
+      ? [h('p', { className: 'notice' }, `Connected with API key ${claudeKey.hint}. On New deck, choose "Use Claude (my API key)".`),
+        button('Disconnect', guard(async () => {
+          await api('POST', 'claude', { action: 'disconnect' });
+          await connectScreen('claude');
+        }))]
+      : [h('p', {}, '1. ', outside('https://console.anthropic.com/settings/keys', 'Create an API key in the Claude Console'), '. API use is billed separately from a subscription.'),
+        h('p', {}, '2. Paste it here. It is saved only on this computer.'), keyForm]),
+  h('p', { className: 'hint' }, 'There is no "Sign in with Claude" button because Anthropic does not permit other apps to offer it. ',
+    outside('https://code.claude.com/docs/en/legal-and-compliance', 'Their policy')));
+
+  page.append(...[chatgpt, claude, tool('codex', 'Codex', 'Codex', 'codex login'),
+    section('manual', 'Manual setup for any MCP client', hosted ? copyable(RUN_LOCALLY) : null, copyable(MANUAL), h('p', {}, 'Then ask:'), copyable(PROMPT))].filter(Boolean));
+  if (focus) document.getElementById(`tool-${focus}`)?.scrollIntoView({ block: 'start' });
 }
 
 /* ---------- Brand templates ---------- */
@@ -718,12 +810,20 @@ const route = guard(async () => {
   const [screen, id] = location.hash.slice(1).split('/');
   document.body.dataset.screen = screen || 'home';
   for (const link of document.querySelectorAll('.top nav a')) link.toggleAttribute('data-active', link.getAttribute('href') === `#${screen || 'home'}`);
+  const menu = document.querySelector('.connectors');
+  menu.open = false;
+  menu.toggleAttribute('data-active', screen === 'connect');
   if (screen === 'deck' && id) await editor(id);
   else if (screen === 'decks') await recent();
   else if (screen === 'brand') await brand();
-  else if (screen === 'connect') await connectScreen();
+  else if (screen === 'connect') await connectScreen(id);
   else await home();
 });
 
 window.addEventListener('hashchange', route);
+// Clicking elsewhere closes the Connectors menu.
+document.addEventListener('click', (event) => {
+  const menu = document.querySelector('.connectors');
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
 route();

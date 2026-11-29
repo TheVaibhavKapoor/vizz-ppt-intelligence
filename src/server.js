@@ -13,6 +13,8 @@ import { httpError } from './store.js';
 import { localStatus } from './local.js';
 import { describeStyles } from './styles.js';
 import { SAMPLE } from './sample.js';
+import { createChatGPT } from './chatgpt.js';
+import { createClaudeKey } from './claudekey.js';
 import { chooseTemplate, buildDeck } from './choose.js';
 import { connect, connectStatus } from './connect.js';
 
@@ -50,7 +52,7 @@ async function readBody(req) {
   }
 }
 
-export function createServer({ store, generate = generateSpec }) {
+export function createServer({ store, generate = generateSpec, chatgpt = createChatGPT(), claude = createClaudeKey() }) {
   let busy = false;
   const fromSpec = async (spec, choice) => store.createDeck(await buildDeck(store, spec, choice));
 
@@ -67,6 +69,23 @@ export function createServer({ store, generate = generateSpec }) {
       return buildDeck(store, SAMPLE, body);
     }
     if (resource === 'styles' && method === 'GET') return describeStyles();
+    if (resource === 'chatgpt') {
+      if (method === 'GET') {
+        const state = await chatgpt.status();
+        // A failed model list is reported beside the status, not instead of it.
+        let models = [];
+        let modelError = '';
+        if (state.connected) await chatgpt.models().then((m) => { models = m; }, (e) => { modelError = e.message; });
+        return { ...state, models, ...(modelError ? { modelError } : {}) };
+      }
+      if (method === 'POST' && body.action === 'signin') return chatgpt.signIn();
+      if (method === 'POST' && body.action === 'signout') { await chatgpt.signOut(); return {}; }
+    }
+    if (resource === 'claude') {
+      if (method === 'GET') return claude.status();
+      if (method === 'POST' && body.action === 'connect') return claude.connect(body.key);
+      if (method === 'POST' && body.action === 'disconnect') { await claude.disconnect(); return {}; }
+    }
     if (resource === 'connect') {
       if (method === 'GET') return connectStatus();
       if (method === 'POST') return connect(String(body.tool ?? ''));
@@ -100,7 +119,7 @@ export function createServer({ store, generate = generateSpec }) {
       if (busy) throw httpError(429, 'A deck is already being generated. Wait for it to finish.');
       busy = true;
       try {
-        const { report, ...spec } = await generate(body);
+        const { report, ...spec } = await generate(body, { chatgpt, claude });
         const deck = await fromSpec(spec, body);
         return report ? { ...deck, report } : deck;
       } finally {

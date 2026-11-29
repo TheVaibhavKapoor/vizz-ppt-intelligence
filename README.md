@@ -84,6 +84,19 @@ Sign-in stays inside the official tool. Vizz never asks for or stores it.
 
 The agents follow written playbooks for story, exhibit choice, headlines, analysis and review, with additions for each style. What was studied, and what was not, is in the [research report](docs/RESEARCH-REPORT.md). No model was trained.
 
+## Sign in with ChatGPT
+
+Run Vizz on your computer, open **Connectors → Connect ChatGPT** and press **Continue with ChatGPT**. You sign in on OpenAI's page, and Vizz can then write decks using your plan, following OpenAI's [flow for open-source local apps](https://developers.openai.com/siwc/token-sharing-open-source). Availability depends on OpenAI and your plan. Sign-in tokens are stored only on your computer, in `.config/vizz/` in your home folder.
+
+## Connect Claude
+
+| You have | In **Connectors → Connect Claude** |
+|---|---|
+| A Claude subscription | Press **Connect Claude Code**, sign in inside Claude Code, and ask it for a deck |
+| A Claude API key | Paste it to write decks inside Vizz. It is saved only on your computer; API use is billed separately |
+
+There is no "Sign in with Claude" button, because Anthropic does not permit other apps to offer it.
+
 ## Quick start
 
 Needs Node.js 20 or newer.

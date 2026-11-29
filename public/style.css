@@ -123,3 +123,18 @@ dialog.zoomed::backdrop { background: rgba(35, 34, 40, .75); }
   .editor[data-drawer="slides"] .left { display: flex; justify-self: start; }
   .editor[data-drawer="props"] .props { display: block; justify-self: end; }
 }
+
+.connectors { position: relative; }
+.connectors summary { cursor: pointer; padding: 4px 0; color: var(--brand); border-bottom: 2px solid transparent; }
+.connectors summary:hover, .connectors[data-active] summary { border-bottom-color: var(--accent); }
+.connectors > div { position: absolute; top: 100%; left: 0; z-index: 20; min-width: 200px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px #0002; }
+.connectors > div a { padding: 10px 14px; }
+.connectors > div a:hover { background: var(--bg); }
+.tool { background: var(--panel); border: 1px solid var(--line); padding: 4px 18px 18px; margin-bottom: 14px; scroll-margin-top: 12px; }
+.tool h2 { border: 0; padding: 0; margin: 12px 0 6px; }
+dialog.welcome { border: 1px solid var(--line); padding: 8px 24px 24px; max-width: 420px; }
+dialog.welcome::backdrop { background: rgba(35, 34, 40, .6); }
+
+.key-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.key-form input { flex: 1; min-width: 220px; width: auto; }
+.tool h3 { margin: 16px 0 6px; }

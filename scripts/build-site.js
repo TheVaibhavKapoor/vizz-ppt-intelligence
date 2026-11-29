@@ -9,7 +9,7 @@ const REPO = 'https://github.com/TheVaibhavKapoor/vizz-ppt-intelligence';
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'";
 const IMAGES = ['cover', 'summary', 'exhibit', 'mekko', 'trend', 'priorities'];
 /** Server-only modules that must never reach the website. */
-const SERVER_ONLY = new Set(['ai.js', 'agents.js', 'connect.js', 'images.js', 'local.js', 'mcp.js', 'server.js', 'store.js']);
+const SERVER_ONLY = new Set(['ai.js', 'agents.js', 'chatgpt.js', 'claudekey.js', 'connect.js', 'images.js', 'local.js', 'mcp.js', 'server.js', 'store.js']);
 
 export async function buildSite(out = join(root, 'site')) {
   await rm(out, { recursive: true, force: true });
